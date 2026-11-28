@@ -170,6 +170,12 @@ def upload_video(payload: UploadRequest, db: Session = Depends(get_db)):
         raise HTTPException(404, "YouTube account not found.")
     if not video.final_video_path or not Path(video.final_video_path).exists():
         raise HTTPException(400, "The final video file is missing. Import or relink it first.")
+    if video.approval_status != "approved":
+        raise HTTPException(
+            400,
+            "This video has not been approved. Approve it in the Review Queue before publishing. "
+            "Unapproved videos never publish.",
+        )
     if video.youtube_video_id and video.youtube_status in {"published", "scheduled", "public", "private", "unlisted"}:
         raise HTTPException(
             409,

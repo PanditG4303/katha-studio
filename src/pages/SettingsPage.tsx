@@ -106,13 +106,29 @@ const YOUTUBE_CATEGORIES = [
 
 const LANGUAGES = ["Hindi", "English", "Hinglish", "Tamil", "Telugu", "Bengali", "Marathi", "Gujarati", "Kannada", "Malayalam", "Punjabi", "Urdu"];
 
-type SettingsTab = "connections" | "production" | "studio" | "diagnostics";
+type SettingsTab =
+  | "ai"
+  | "voice"
+  | "engines"
+  | "social"
+  | "browser"
+  | "storage"
+  | "automation"
+  | "diagnostics";
 
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<SettingsTab>(() => {
     const value = searchParams.get("tab");
-    return value === "production" || value === "studio" || value === "diagnostics" ? value : "connections";
+    return value === "voice" ||
+      value === "engines" ||
+      value === "social" ||
+      value === "browser" ||
+      value === "storage" ||
+      value === "automation" ||
+      value === "diagnostics"
+      ? value
+      : "ai";
   });
 
   const changeTab = (value: SettingsTab) => {
@@ -126,33 +142,47 @@ export function SettingsPage() {
     <div className="animate-float-in">
       <PageHeader
         eyebrow="The studio's wiring"
-        title="Connections & Settings"
+        title="Settings"
         description="API keys live in Windows Credential Manager. Every connection is optional and clearly marked — the studio still works offline with local storage and the Windows voice."
-        actions={
-          <Tabs
-            value={tab}
-            onChange={changeTab}
-            tabs={[
-              { id: "connections", label: "Connections" },
-              { id: "production", label: "Production" },
-              { id: "studio", label: "Studio" },
-              { id: "diagnostics", label: "Diagnostics" },
-            ]}
-          />
-        }
       />
 
-      {tab === "connections" ? <ConnectionsTab /> : null}
-      {tab === "production" ? <ProductionTab /> : null}
-      {tab === "studio" ? <StudioTab /> : null}
-      {tab === "diagnostics" ? <DiagnosticsTab /> : null}
+      <div className="mb-5 overflow-x-auto">
+        <Tabs
+          value={tab}
+          onChange={changeTab}
+          tabs={[
+            { id: "ai", label: "AI Providers" },
+            { id: "voice", label: "Voice Providers" },
+            { id: "engines", label: "Animation Engines" },
+            { id: "social", label: "Social Accounts" },
+            { id: "browser", label: "Browser Profiles" },
+            { id: "storage", label: "Storage" },
+            { id: "automation", label: "Automation" },
+            { id: "diagnostics", label: "Backups & Diagnostics" },
+          ]}
+        />
+      </div>
+
+      {tab === "ai" ? <ConnectionsTab section="ai" /> : null}
+      {tab === "voice" ? <ConnectionsTab section="voice" /> : null}
+      {tab === "engines" ? <AnimationEnginesTab /> : null}
+      {tab === "social" ? <ConnectionsTab section="social" /> : null}
+      {tab === "browser" ? <BrowserProfilesTab /> : null}
+      {tab === "storage" ? <StudioTab section="storage" /> : null}
+      {tab === "automation" ? <StudioTab section="automation" /> : null}
+      {tab === "diagnostics" ? (
+        <div className="space-y-5">
+          <DiagnosticsTab />
+          <StudioTab section="backups" />
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ connections */
 
-function ConnectionsTab() {
+function ConnectionsTab({ section }: { section: "ai" | "voice" | "social" }) {
   const navigate = useNavigate();
   const toast = useToast();
   const { providers, refreshProviders, refreshSettings, dataVersion, settings } = useAppStore();
@@ -163,14 +193,14 @@ function ConnectionsTab() {
   );
   const [keyModal, setKeyModal] = useState<Provider | null>(null);
 
-  const aiProviders = providers.filter((provider) => ["zen", "openrouter"].includes(provider.provider));
+  const aiProviders = providers.filter((provider) => ["zen", "openrouter", "anthropic"].includes(provider.provider));
   const eleven = providers.find((provider) => provider.provider === "elevenlabs");
   const windows = providers.find((provider) => provider.provider === "windows_sapi");
   const claude = info.data?.claude;
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={cn("grid gap-4 xl:grid-cols-2", section !== "ai" && "hidden")}>
         {aiProviders.length === 0 ? (
           <Card className="p-6 xl:col-span-2">
             <EmptyState icon={<Sparkles size={20} />} title="Provider list unavailable" message="Restart the local studio service and refresh this page." />
@@ -190,7 +220,7 @@ function ConnectionsTab() {
         )}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={cn("grid gap-4 xl:grid-cols-2", section !== "voice" && "hidden")}>
         <Card className="p-6">
           <CardHeader
             title="ElevenLabs voice"
@@ -233,7 +263,7 @@ function ConnectionsTab() {
               Test connection
             </Button>
             <Button size="sm" variant="ghost" icon={<ArrowRight size={12} />} onClick={() => navigate("/voice")}>
-              Voice & Music Lab
+              Voice & Music
             </Button>
           </div>
           {eleven?.last_error ? (
@@ -291,7 +321,7 @@ function ConnectionsTab() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="p-6">
+        <Card className={cn("p-6", section !== "social" && "hidden")}>
           <CardHeader
             title="YouTube publishing"
             subtitle="Official Google OAuth, one or more channels."
@@ -305,7 +335,7 @@ function ConnectionsTab() {
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Badge tone="neutral">{youtube.data?.accounts.length || 0} connected channel{youtube.data?.accounts.length === 1 ? "" : "s"}</Badge>
             <Button size="sm" variant="secondary" icon={<ArrowRight size={12} />} onClick={() => navigate("/publishing")}>
-              Publishing Manager
+              Publishing
             </Button>
           </div>
           <p className="mt-3 text-[10px] leading-relaxed text-muted">
@@ -314,7 +344,7 @@ function ConnectionsTab() {
           </p>
         </Card>
 
-        <Card className="p-6">
+        <Card className={cn("p-6", section !== "ai" && "hidden")}>
           <CardHeader
             title="Claude handoff"
             subtitle="Detected locally. Never automated with fake prompt injection."
@@ -344,16 +374,16 @@ function ConnectionsTab() {
             </div>
           </div>
           <Button className="mt-3" size="sm" variant="secondary" icon={<ArrowRight size={12} />} onClick={() => navigate("/animation")}>
-            Animation Studio
+            Animation
           </Button>
         </Card>
       </div>
 
-      <Card className="p-6">
+      <Card className={cn("p-6", section !== "social" && "hidden")}>
         <CardHeader title="What needs an account" subtitle="An honest map of the studio's external connections" icon={<ShieldCheck size={16} />} />
         <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {[
-            { title: "AI writing", text: "OpenCode Zen or OpenRouter for ideas, scripts and metadata.", done: aiProviders.some((provider) => provider.credential_status === "configured"), to: "/settings" },
+            { title: "AI writing", text: "OpenCode Zen, OpenRouter or Anthropic for ideas, scripts, metadata and reference analysis.", done: aiProviders.some((provider) => provider.credential_status === "configured"), to: "/settings" },
             { title: "Premium voice", text: "ElevenLabs for high-quality multilingual narration.", done: eleven?.credential_status === "configured", to: "/voice" },
             { title: "YouTube", text: "A Google Cloud OAuth client and a YouTube channel.", done: Boolean(youtube.data?.client.configured), to: "/publishing" },
             { title: "Everything else", text: "Storage, FFmpeg, Windows voice and the Claude handoff work locally.", done: true, to: "/settings?tab=diagnostics" },
@@ -383,6 +413,148 @@ function ConnectionsTab() {
           setKeyModal(null);
         }}
       />
+    </div>
+  );
+}
+
+function AnimationEnginesTab() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { dataVersion } = useAppStore();
+  const engines = useFetch<{
+    ffmpeg?: { ready?: boolean; ffmpeg?: string; ffprobe?: string; error?: string };
+    remotion_available?: boolean;
+    engines: Array<{ id: string; label: string; available: boolean; note: string }>;
+  }>(() => api("/production/engines"), [dataVersion]);
+
+  return (
+    <div className="space-y-4">
+      <Card className="p-6">
+        <CardHeader
+          title="Local animation engines"
+          subtitle="Detection only. The engine is chosen per content style in My Channels → Styles."
+          icon={<Play size={16} />}
+          action={
+            <Button size="sm" variant="secondary" icon={<RefreshCw size={12} />} onClick={() => void engines.reload(true)}>
+              Re-detect
+            </Button>
+          }
+        />
+        <div className="mt-4 grid gap-3 xl:grid-cols-2">
+          {(engines.data?.engines || []).length === 0 ? (
+            <p className="rounded-xl bg-white/50 px-3 py-3 text-[10.5px] text-muted xl:col-span-2">
+              {engines.error || "Engine detection is unavailable. Restart the local studio service and refresh."}
+            </p>
+          ) : (
+            (engines.data?.engines || []).map((engine) => (
+              <div key={engine.id} className="rounded-2xl border border-ink/[0.06] bg-white/50 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[12px] font-bold">{engine.label}</p>
+                    <p className="mt-1 text-[10px] leading-relaxed text-muted">{engine.note}</p>
+                  </div>
+                  <Badge tone={engine.available ? "sage" : "neutral"} dot>
+                    {engine.available ? "Available" : "Not available"}
+                  </Badge>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        {engines.data?.ffmpeg?.error ? (
+          <p className="mt-3 rounded-xl bg-rose/25 px-3 py-2 text-[10.5px] leading-relaxed text-[#8f555b]">
+            {engines.data.ffmpeg.error}
+          </p>
+        ) : null}
+        <p className="mt-3 text-[10px] leading-relaxed text-muted">
+          FFmpeg storyboard rendering is the guaranteed local engine. Remotion is used only when a valid Remotion
+          project is detected in the selected style workspace. Text output is never counted as a rendered video.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" icon={<ArrowRight size={12} />} onClick={() => navigate("/channels")}>
+            Choose a style engine
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void engines.reload(true)}>
+            Refresh detection
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function BrowserProfilesTab() {
+  const navigate = useNavigate();
+  const { dataVersion } = useAppStore();
+  const browser = useFetch<BrowserOverview>(() => api("/browser"), [dataVersion]);
+  const accounts = browser.data?.accounts || [];
+  const verified = accounts.filter((account) => account.identity_verified).length;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="p-5 xl:col-span-2">
+          <CardHeader
+            title="Isolated browser profiles"
+            subtitle="Chromium owns the passwords, cookies and sessions. Katha stores only profile metadata and verified identity."
+            icon={<MonitorSmartphone size={16} />}
+            action={
+              <Badge tone={browser.data?.runtime.automation_available ? "sage" : "peach"} dot>
+                {browser.data?.runtime.automation_available ? "Automation ready" : "Manual only"}
+              </Badge>
+            }
+          />
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-white/55 px-3 py-2.5">
+              <p className="text-[18px] font-bold leading-none">{accounts.length}</p>
+              <p className="mt-1 text-[9.5px] font-semibold text-muted">Profiles</p>
+            </div>
+            <div className="rounded-xl bg-sage/35 px-3 py-2.5">
+              <p className="text-[18px] font-bold leading-none">{verified}</p>
+              <p className="mt-1 text-[9.5px] font-semibold text-muted">Verified</p>
+            </div>
+            <div className="rounded-xl bg-lavender/35 px-3 py-2.5">
+              <p className="text-[18px] font-bold leading-none">{browser.data?.jobs.filter((job) => job.status === "published").length || 0}</p>
+              <p className="mt-1 text-[9.5px] font-semibold text-muted">Confirmed publishes</p>
+            </div>
+          </div>
+          <div className="mt-4 space-y-1.5">
+            {accounts.length === 0 ? (
+              <p className="rounded-xl bg-white/50 px-3 py-3 text-[10.5px] text-muted">
+                No browser profiles yet. Create one in the browser manager, sign in manually, then verify its identity.
+              </p>
+            ) : (
+              accounts.slice(0, 8).map((account) => (
+                <div key={account.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/50 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-bold">{account.label}</p>
+                    <p className="text-[9.5px] text-muted">
+                      {account.platform === "youtube" ? "YouTube" : "Instagram"} · {account.detected_identity || "identity not detected"} ·{" "}
+                      {statusLabel(account.status)}
+                    </p>
+                  </div>
+                  <Badge tone={account.identity_verified ? "sage" : "peach"} dot>
+                    {account.identity_verified ? "Verified" : "Unverified"}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </div>
+          <Button className="mt-3" size="sm" variant="secondary" icon={<ArrowRight size={12} />} onClick={() => navigate("/browser")}>
+            Open browser manager
+          </Button>
+        </Card>
+
+        <Card className="p-5">
+          <CardHeader title="Security rules" subtitle="No bypassing platform checks." icon={<ShieldCheck size={16} />} />
+          <ul className="mt-3 space-y-2 text-[10px] leading-relaxed text-muted">
+            <li className="rounded-xl bg-white/50 px-3 py-2">Passwords, cookies and OAuth tokens never reach React or SQLite.</li>
+            <li className="rounded-xl bg-white/50 px-3 py-2">A profile must be verified before any upload can use it.</li>
+            <li className="rounded-xl bg-white/50 px-3 py-2">CAPTCHA, OTP, 2FA and security checks stop the job with a real error.</li>
+            <li className="rounded-xl bg-white/50 px-3 py-2">Instagram publishing is prepared and guided; it is not claimed as automatic.</li>
+          </ul>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -420,7 +592,7 @@ function ProviderCard({
     <Card className="p-6">
       <CardHeader
         title={provider.label}
-        subtitle={provider.provider === "zen" ? "OpenCode Zen inference. Choose any model your account exposes." : "OpenRouter's multi-model catalogue."}
+        subtitle={provider.provider === "zen" ? "OpenCode Zen inference. Choose any model your account exposes." : provider.provider === "anthropic" ? "Official Claude Messages API. Used for planning, scripts and reference analysis." : "OpenRouter's multi-model catalogue."}
         icon={<Sparkles size={16} />}
         action={
           <div className="flex items-center gap-2">
@@ -610,7 +782,9 @@ function ApiKeyModal({
             ? "Create an OpenCode Zen API key in your OpenCode account. Models are loaded from the provider's live catalogue."
             : provider?.provider === "openrouter"
               ? "Create an OpenRouter key in your OpenRouter account. Model IDs come from the live OpenRouter catalogue."
-              : "Create an ElevenLabs API key in your ElevenLabs profile settings."}
+              : provider?.provider === "anthropic"
+                ? "Create an Anthropic API key in the Claude Console. Katha calls the official Messages API; it never reads a Claude web session."
+                : "Create an ElevenLabs API key in your ElevenLabs profile settings."}
         </div>
         <div className="flex items-start gap-2 rounded-xl bg-peach/30 px-3 py-2 text-[10px] leading-relaxed text-[#8a5f48]">
           <ShieldCheck size={12} className="mt-0.5 shrink-0" />
@@ -623,7 +797,8 @@ function ApiKeyModal({
 
 /* ----------------------------------------------------------------------- studio */
 
-function StudioTab() {
+function StudioTab({ section }: { section: "storage" | "automation" | "backups" }) {
+  const navigate = useNavigate();
   const toast = useToast();
   const { settings, providers, refreshSettings, dataVersion, refreshJobs, jobs } = useAppStore();
   const [form, setForm] = useState<Record<string, string>>({});
@@ -695,7 +870,7 @@ function StudioTab() {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
-        <Card className="p-6">
+        <Card className={cn("p-6", section !== "storage" && "hidden")}>
           <CardHeader
             title="Storage & workspace folders"
             subtitle="Absolute paths. Katha Studio creates a folder if it does not exist."
@@ -729,7 +904,7 @@ function StudioTab() {
             <Field label="Default AI provider">
               <Select value={defaultProvider} onChange={(event) => setDefaultProvider(event.target.value)}>
                 {providers
-                  .filter((provider) => ["zen", "openrouter"].includes(provider.provider))
+                  .filter((provider) => ["zen", "openrouter", "anthropic"].includes(provider.provider))
                   .map((provider) => (
                     <option key={provider.provider} value={provider.provider}>
                       {provider.label}
@@ -772,7 +947,7 @@ function StudioTab() {
         </Card>
 
         <div className="space-y-4">
-          <Card className="p-6">
+          <Card className={cn("p-6", section !== "automation" && "hidden")}>
             <CardHeader title="Publishing defaults" subtitle="Used when preparing YouTube uploads" icon={<Youtube size={16} />} />
             <Field label="Default YouTube category" className="mt-4">
               <Select value={youtubeCategory} onChange={(event) => setYoutubeCategory(event.target.value)}>
@@ -788,7 +963,7 @@ function StudioTab() {
             </Button>
           </Card>
 
-          <Card className="p-6">
+          <Card className={cn("p-6", section !== "backups" && "hidden")}>
             <CardHeader
               title="Backups"
               subtitle="Local SQLite snapshots. No cloud upload."
@@ -849,7 +1024,7 @@ function StudioTab() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="p-6">
+        <Card className={cn("p-6", section !== "backups" && "hidden")}>
           <CardHeader
             title="Job activity"
             subtitle="Local jobs, progress, retries and real errors"
@@ -917,7 +1092,7 @@ function StudioTab() {
           </div>
         </Card>
 
-        <Card className="p-6">
+        <Card className={cn("p-6", section !== "backups" && "hidden")}>
           <CardHeader
             title="Backend log"
             subtitle="The last 250 lines, with secrets redacted"
@@ -945,6 +1120,57 @@ function StudioTab() {
           </pre>
         </Card>
       </div>
+
+      {section === "automation" ? (
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Card className="p-6">
+            <CardHeader
+              title="Background work"
+              subtitle="Every long operation runs as a persistent local job."
+              icon={<Activity size={16} />}
+            />
+            <div className="mt-3 space-y-1.5 text-[10.5px] leading-relaxed text-muted">
+              <p className="rounded-xl bg-white/55 px-3 py-2">
+                Watching output folders: <strong className="text-ink">{watcherEnabled ? "on" : "off"}</strong> · every{" "}
+                {watcherInterval}s
+              </p>
+              <p className="rounded-xl bg-white/55 px-3 py-2">
+                Jobs keep progress, cancellation, errors and retries. A restart marks interrupted work instead of
+                pretending it completed.
+              </p>
+            </div>
+            <Button className="mt-3" size="sm" variant="secondary" onClick={() => navigate("/settings?tab=diagnostics")}>
+              Open job history
+            </Button>
+          </Card>
+
+          <Card className="p-6">
+            <CardHeader
+              title="Advanced controls"
+              subtitle="Agent and browser tools live here, away from daily production."
+              icon={<Settings2 size={16} />}
+            />
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <Button variant="secondary" size="sm" onClick={() => navigate("/agents")}>
+                Animation agents
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => navigate("/agents?tab=skills")}>
+                Skills & MCP
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => navigate("/browser")}>
+                Open browser profiles
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => navigate("/channels")}>
+                Channel styles
+              </Button>
+            </div>
+            <p className="mt-3 text-[10px] leading-relaxed text-muted">
+              Claude Code, Antigravity and manual production share the selected style workspace. Katha never injects
+              prompts into Claude's web session or reads its cookies.
+            </p>
+          </Card>
+        </div>
+      ) : null}
 
       <div className="rounded-xl bg-powder/35 px-4 py-3 text-[10px] leading-relaxed text-[#5b7088]">
         Job history and logs are stored locally. Secrets are redacted before they reach the log file. Cancelling a job
@@ -1129,7 +1355,7 @@ function ProductionTab() {
 
         <Card className="p-5">
           <CardHeader
-            title="Browser accounts"
+            title="Browser profiles"
             subtitle="Isolated Chromium profiles, manual sign-in."
             icon={<MonitorSmartphone size={16} />}
             action={<Badge tone={browser.data?.runtime.automation_available ? "sage" : "peach"} dot>{browser.data?.runtime.automation_available ? "Automation ready" : "Manual only"}</Badge>}
@@ -1157,7 +1383,7 @@ function ProductionTab() {
             final publish waits for explicit confirmation.
           </p>
           <Button className="mt-3" size="sm" variant="secondary" icon={<ArrowRight size={12} />} onClick={() => navigate("/browser")}>
-            Manage browser accounts
+            Manage browser profiles
           </Button>
         </Card>
       </div>

@@ -16,6 +16,7 @@ let app: ElectronApplication;
 let page: Page;
 const pageErrors: string[] = [];
 const consoleErrors: string[] = [];
+const missingResources: string[] = [];
 
 test.describe.configure({ mode: "serial" });
 
@@ -86,17 +87,20 @@ test.beforeAll(async () => {
   await app.firstWindow();
   page = await waitForMainWindow(app);
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() === 404) missingResources.push(response.url());
+  });
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
-  await expect(page.getByRole("heading", { name: "Your stories, taking shape." })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "One calm studio for stories that move." })).toBeVisible({ timeout: 60_000 });
 });
 
 test.afterAll(async () => {
   if (app) await app.close();
 });
 
-test("creates a channel and prepares its permanent animation project", async () => {
+test("creates a channel with a default style and a second independent style", async () => {
   await navigate(page, "My Channels", "My Channels");
   await page.getByRole("button", { name: "New channel", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Create a channel" })).toBeVisible();
@@ -112,73 +116,111 @@ test("creates a channel and prepares its permanent animation project", async () 
 
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByRole("heading", { name: "E2E Story Channel" })).toBeVisible({ timeout: 30_000 });
-  await expect(drawer.getByText("ANIMATION_PROJECT").first()).toBeVisible();
-  await screenshot(page, "02-channel-drawer");
+
+  await drawer.getByRole("button", { name: /^Styles/ }).click();
+  await expect(drawer.getByText("Content styles", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Default style", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(/default/).first()).toBeVisible();
+
+  await drawer.getByRole("button", { name: "New style", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "New content style" })).toBeVisible();
+  await page.getByPlaceholder("Night tales").fill("Night Palette");
+  await page.getByRole("button", { name: "Create style", exact: true }).click();
+
+  await expect(drawer.getByText("Night Palette", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(drawer.getByText("Default style", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(/night-palette/).first()).toBeVisible();
+  await screenshot(page, "02-channel-styles");
   await drawer.locator('button[aria-label="Close"]').click();
 });
 
-test("generates demo ideas and writes the script", async () => {
-  await navigate(page, "Create Content", "Create Content");
+test("analyses a reference note and writes a demo script from the brief", async () => {
+  await navigate(page, "Create", "Create");
   await page
-    .getByPlaceholder(/A cinematic retelling of a little-known Indian folk tale/)
-    .fill("A lantern keeper guides lost travellers through a foggy mountain pass.");
+    .getByPlaceholder(/Example: a warm 6-minute story/)
+    .fill("A warm six-minute story about a lantern keeper who guides a lost traveller home through fog.");
+  await page
+    .getByPlaceholder(/Pacing, emotions, a scene you love/)
+    .fill("Keep it gentle. Three scenes. End with the traveller finding the road home.");
+  await page.getByPlaceholder("The First Rain").fill("The Fog Lantern");
   await page.getByRole("switch", { name: "Demo mode" }).click();
-  await page.getByRole("button", { name: "Develop content ideas", exact: true }).click();
+  await page.getByRole("button", { name: "Analyse & build brief", exact: true }).click();
 
-  await expect(page.getByText("Demo content", { exact: true }).first()).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText("Choose what to develop")).toBeVisible({ timeout: 90_000 });
-  await screenshot(page, "03-ideas");
+  await expect(page.getByText("Choose what this becomes", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/Partial analysis|Analysis complete/).first()).toBeVisible();
+  await expect(page.getByText("Working title", { exact: true })).toBeVisible();
+  await screenshot(page, "03-brief");
 
-  await page.getByRole("button", { name: "Write scripts", exact: true }).click();
-  await page.waitForURL(/\/scripts\?project=\d+/, { timeout: 150_000 });
-  await expect(page.getByRole("heading", { name: "Story & Script Studio", exact: true })).toBeVisible();
-  await expect(page.getByText(/SCENE 01|Scene 1|Part 1/i).first()).toBeVisible({ timeout: 60_000 });
-  await screenshot(page, "04-script-studio");
+  await page.getByRole("button", { name: "Save brief & write script", exact: true }).click();
+  await page.waitForURL(/\/production\?project=\d+/, { timeout: 150_000 });
+  await expect(page.getByRole("heading", { name: "Production", exact: true })).toBeVisible();
+  await expect(page.getByText("Demo part one", { exact: false }).first()).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("button", { name: /Demo part one/ }).click();
+  await expect(page.getByText("Scene 1", { exact: false }).first()).toBeVisible({ timeout: 90_000 });
+  await screenshot(page, "04-production-script");
 });
 
-test("opens every studio section without a render error", async () => {
-  await navigate(page, "Overview", "Your stories, taking shape.");
+test("opens every primary studio section and the advanced controls in Settings", async () => {
+  await navigate(page, "Overview", "E2E Story Channel, taking shape.");
   await screenshot(page, "05-overview");
 
-  await navigate(page, "Voice & Music Lab", "Voice & Music Lab");
-  await screenshot(page, "06-voice");
+  await navigate(page, "Production", "Production");
+  await page.getByRole("button", { name: /^Animation/ }).click();
+  await expect(page.getByText("Render readiness", { exact: true })).toBeVisible();
+  await expect(page.getByText("FFmpeg available", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Render long-form video", exact: true })).toBeDisabled();
+  await screenshot(page, "06-production-animation");
 
-  await navigate(page, "Animation Studio", "Animation Studio");
-  await screenshot(page, "07-animation");
+  await page.getByRole("button", { name: /^Videos/ }).click();
+  await expect(page.getByText("Project videos", { exact: true })).toBeVisible();
 
-  await navigate(page, "Animation Agents", "Animation Agents");
+  await navigate(page, "Video Library", "Video Library");
+  await screenshot(page, "07-video-library");
+
+  await navigate(page, "Publishing", "Publishing");
+  await page.getByRole("button", { name: "Review queue", exact: true }).click();
+  await expect(page.getByText("Nothing waiting", { exact: true })).toBeVisible();
+  await screenshot(page, "08-review-queue");
+
+  await navigate(page, "Calendar", "Content Calendar");
+  await screenshot(page, "09-calendar");
+
+  await navigate(page, "Settings", "Settings");
+  for (const label of [
+    "AI Providers",
+    "Voice Providers",
+    "Animation Engines",
+    "Social Accounts",
+    "Browser Profiles",
+    "Storage",
+    "Automation",
+    "Backups & Diagnostics",
+  ]) {
+    await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Animation Engines", exact: true }).click();
+  await expect(page.getByText("Local animation engines", { exact: true })).toBeVisible();
+  await screenshot(page, "10-settings-engines");
+
+  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await expect(page.getByText("Advanced controls", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Animation agents", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Animation Agents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Skills/ })).toBeVisible();
   await page.getByRole("button", { name: /Skills/ }).click();
   await expect(page.getByText("Shared skill library", { exact: true })).toBeVisible();
-  await screenshot(page, "07b-agents-skills");
-  await page.getByRole("button", { name: /MCP/ }).click();
-  await expect(page.getByText("MCP servers", { exact: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: /^Agents/ }).click();
+  await screenshot(page, "10b-agents-skills");
 
-  await navigate(page, "Video Library", "Video Library");
-  await screenshot(page, "08-video-library");
-
-  await navigate(page, "Publishing Manager", "Publishing Manager");
-  await screenshot(page, "09-publishing");
-
-  await navigate(page, "Browser Accounts", "Browser Accounts");
-  await expect(page.getByText("YouTube", { exact: false }).first()).toBeVisible();
-  await screenshot(page, "09b-browser-accounts");
-
-  await navigate(page, "Content Calendar", "Content Calendar");
-  await screenshot(page, "10-calendar");
-
-  await navigate(page, "Connections & Settings", "Connections & Settings");
-  await page.getByRole("button", { name: "Production", exact: true }).click();
-  await expect(page.getByText("Animation agents", { exact: true })).toBeVisible();
-  await expect(page.getByText("Skills & MCP", { exact: true })).toBeVisible();
-  await screenshot(page, "11-settings");
+  await navigate(page, "Settings", "Settings");
+  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await page.getByRole("button", { name: "Open browser profiles", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Browser Profiles", exact: true })).toBeVisible();
+  await screenshot(page, "10c-browser-accounts");
 });
 
-test("imports a validated film from the channel output folder", async () => {
-  // The channel output folder follows the documented workspace layout.
-  const outputDir = path.join(workspaceDir, "Outputs", "e2e-story-channel");
-  const readyDir = path.join(outputDir, "READY");
+test("imports a validated film from the style output folder", async () => {
+  // The default style owns Outputs/<channel-slug>/<style-slug>/READY.
+  const readyDir = path.join(workspaceDir, "Outputs", "e2e-story-channel", "default", "READY");
   fs.mkdirSync(readyDir, { recursive: true });
   fs.copyFileSync(sampleVideo, path.join(readyDir, "e2e-finished-film.mp4"));
 
@@ -191,17 +233,25 @@ test("imports a validated film from the channel output folder", async () => {
   await page.getByRole("button", { name: "Scan folders", exact: true }).click();
   await expect(page.getByText("e2e finished film", { exact: false }).first()).toBeVisible({ timeout: 90_000 });
   await expect(page.locator("span").filter({ hasText: /^READY$/ }).first()).toBeVisible();
-  await screenshot(page, "12-video-imported");
+  await screenshot(page, "11-video-imported");
 
   await page.getByRole("button", { name: "Open video", exact: true }).first().click();
   const detail = page.getByRole("dialog");
   await expect(detail.getByText("File size", { exact: true })).toBeVisible();
-  await screenshot(page, "13-video-detail");
+  await screenshot(page, "12-video-detail");
   await detail.locator('button[aria-label="Close"]').click();
 });
 
-test("plans an Instagram post and shows it on the calendar", async () => {
-  await navigate(page, "Publishing Manager", "Publishing Manager");
+test("shows the imported film in the review queue and prepares an Instagram reminder", async () => {
+  await navigate(page, "Publishing", "Publishing");
+  await page.getByRole("button", { name: "Review queue", exact: true }).click();
+  const queueItem = page.getByRole("button", { name: /e2e finished film/ }).first();
+  await expect(queueItem).toBeVisible({ timeout: 30_000 });
+  await queueItem.click();
+  await expect(page.getByRole("button", { name: "Approve & schedule", exact: true })).toBeVisible();
+  await expect(page.getByText("No destinations are connected to this channel.", { exact: false })).toBeVisible();
+  await screenshot(page, "13-review-item");
+
   await page.getByRole("button", { name: /^Instagram/ }).click();
   await page.getByRole("button", { name: "Prepare post", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
@@ -216,18 +266,18 @@ test("plans an Instagram post and shows it on the calendar", async () => {
   await expect(page.getByText("A quiet story for the evening.", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
   await screenshot(page, "14-instagram");
 
-  await navigate(page, "Content Calendar", "Content Calendar");
+  await navigate(page, "Calendar", "Content Calendar");
   await expect(page.getByText("Instagram manual").first()).toBeVisible();
   await expect(page.getByText("e2e finished film", { exact: false }).first()).toBeVisible();
   await screenshot(page, "15-calendar-filled");
 });
 
 test("renders settings diagnostics and keeps the console clean", async () => {
-  await navigate(page, "Connections & Settings", "Connections & Settings");
-  await page.getByRole("button", { name: "Diagnostics", exact: true }).click();
+  await navigate(page, "Settings", "Settings");
+  await page.getByRole("button", { name: "Backups & Diagnostics", exact: true }).click();
   await expect(page.getByText("Health checks", { exact: true })).toBeVisible();
   await screenshot(page, "16-diagnostics");
 
   expect(pageErrors, `Page errors:\n${pageErrors.join("\n")}`).toEqual([]);
-  expect(consoleErrors, `Console errors:\n${consoleErrors.join("\n")}`).toEqual([]);
+  expect(consoleErrors, `Console errors:\n${consoleErrors.join("\n")}\n404s:\n${missingResources.join("\n")}`).toEqual([]);
 });

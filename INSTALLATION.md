@@ -10,9 +10,9 @@ Katha Studio is a Windows desktop application. It runs a React interface inside 
 - At least 2 GB of free disk space for the app, workspace and videos
 - A modern GPU is not required
 - Google Chrome is optional and only needed for guided browser publishing
-- Claude Code CLI and/or Google Antigravity are optional animation agents
+- Claude Code CLI, Claude API key and/or Google Antigravity are optional animation paths
 
-FFmpeg and FFprobe are installed through npm (`ffmpeg-static`, `ffprobe-static`) for source installs. The installer bundles both tools inside the application resources. The Python Playwright client is included in `backend\requirements.txt`; it uses the installed Google Chrome channel and does not download a separate Chromium browser.
+FFmpeg and FFprobe are installed through npm (`ffmpeg-static`, `ffprobe-static`) for source installs. The installer bundles both tools inside the application resources. The Python Playwright client is included in `backend\requirements.txt`; it uses the installed Google Chrome channel and does not download a separate Chromium browser. `tzdata` is installed because Windows Python does not ship the IANA timezone database used by the scheduling engine.
 
 ---
 
@@ -99,7 +99,7 @@ npm test
 npm run test:e2e
 ```
 
-`npm test` runs the backend pytest suite, TypeScript checks and a production renderer build. `npm run test:e2e` builds the app and runs the Playwright Electron suite. The E2E suite uses a temporary workspace under `.testdata\e2e` and does not touch your real library.
+`npm test` runs the backend pytest suite, TypeScript checks and a production renderer build. `npm run test:e2e` builds the app and runs the Playwright Electron suite. The E2E suite uses a temporary workspace under `.testdata\e2e` and does not touch your real library. At the time of writing the backend suite passes 33 tests and the E2E suite passes 6 tests.
 
 ---
 
@@ -112,7 +112,7 @@ npm run dist
 This runs:
 
 1. `npm run build` - TypeScript checks, Vite renderer build and Electron TypeScript build.
-2. `npm run build:backend` - installs PyInstaller if needed and creates `backend-dist\katha-backend\katha-backend.exe`, collecting the Playwright package.
+2. `npm run build:backend` - installs PyInstaller if needed and creates `backend-dist\katha-backend\katha-backend.exe`, collecting the Playwright package and `tzdata`.
 3. `electron-builder` - packages the app and creates the NSIS installer.
 
 Outputs:
@@ -153,12 +153,12 @@ No certificate is configured. To sign the installer, add a Windows code-signing 
 ## First launch
 
 1. A splash screen appears while Electron starts the local backend.
-2. The backend creates or migrates the SQLite database.
+2. The backend creates or migrates the SQLite database. Existing channels are mapped to a default content style without moving files.
 3. The main window opens on **Overview**.
 4. If there is no channel, create one in **My Channels**.
-5. Optionally connect AI providers, ElevenLabs and YouTube in **Connections & Settings**.
+5. Optionally connect AI providers, ElevenLabs and YouTube in **Settings**.
 
-The app works offline for channel setup, demo ideation, demo scripts, Windows SAPI narration, production packages, animation handoffs, video import, skill review and manual Instagram preparation. Online features require keys or accounts. Guided browser publishing requires Google Chrome and a manual sign-in; if Chrome is missing, the app reports automation unavailable and manual publishing still works.
+The app works offline for channel setup, demo creation, Windows SAPI narration, production packages, animation handoffs, video import, skill review and manual Instagram preparation. Online features require keys or accounts. Guided browser publishing requires Google Chrome and a manual sign-in; if Chrome is missing, the app reports automation unavailable and manual publishing still works.
 
 ---
 
@@ -182,7 +182,7 @@ Default paths:
 | Music library | `Documents\Katha Studio\Music Library` |
 | Incoming videos | `Documents\Katha Studio\Incoming Videos` |
 
-You can change the workspace and individual storage roots in **Connections & Settings > Studio**. Existing files are not moved automatically; the app creates the new folders and uses them for new work. Move existing files yourself if needed.
+You can change the workspace and individual storage roots in **Settings > Storage**. Existing files are not moved automatically; the app creates the new folders and uses them for new work. Move existing files yourself if needed.
 
 API keys and OAuth tokens are stored in **Windows Credential Manager** under the service name `KathaStudio`. They are never written to SQLite or to a text file. If the credential store is unavailable, Katha Studio reports it and refuses to pretend a key was saved.
 
@@ -213,7 +213,7 @@ The Electron main process sets the data paths, media tool paths and a random API
 
 ### Installed build
 
-Run the newer installer over the existing installation. Your database and workspace are outside the install directory and are preserved. Take a backup first from **Connections & Settings > Studio**.
+Run the newer installer over the existing installation. Your database and workspace are outside the install directory and are preserved. Take a backup first from **Settings > Backups & Diagnostics**.
 
 ### Source build
 
@@ -224,7 +224,7 @@ backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 npm run build
 ```
 
-Database migrations run automatically on startup. Back up before major updates.
+Database migrations run automatically on startup. Schema version 3 is additive: it creates the style, connection, reference-analysis, production-stage, short-clip and review-decision tables and adds ownership/approval columns. It does not delete historical videos or publications. Back up before major updates. See [docs/MIGRATION_V3.md](docs/MIGRATION_V3.md).
 
 ---
 
@@ -249,4 +249,4 @@ Delete the project folder. Remove the same data folders above if you no longer n
 
 ## Troubleshooting installation
 
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). The most useful first step is **Connections & Settings > Diagnostics**, which checks FFmpeg, FFprobe, Windows Credential Manager, SQLite, disk space, Claude detection and provider configuration.
+See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). The most useful first step is **Settings > Backups & Diagnostics**, which checks FFmpeg, FFprobe, Windows Credential Manager, SQLite, disk space, timezone data, Claude detection and provider configuration.

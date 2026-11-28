@@ -2,23 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
-  AudioLines,
-  Bot,
   CalendarDays,
   Clapperboard,
-  Feather,
-  Film,
   LayoutDashboard,
-  MonitorSmartphone,
   Plus,
   Radio,
   Send,
   Settings2,
   Sparkles,
   ChevronDown,
-  CircleHelp,
-  X,
   Activity,
+  Film,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/AppStore";
@@ -30,32 +24,29 @@ import { useToast } from "@/components/Toast";
 const navigation = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/channels", label: "My Channels", icon: Radio },
-  { to: "/create", label: "Create Content", icon: Sparkles },
-  { to: "/scripts", label: "Story & Script Studio", icon: Feather },
-  { to: "/voice", label: "Voice & Music Lab", icon: AudioLines },
-  { to: "/animation", label: "Animation Studio", icon: Film },
-  { to: "/agents", label: "Animation Agents", icon: Bot },
+  { to: "/create", label: "Create", icon: Sparkles },
+  { to: "/production", label: "Production", icon: Film },
   { to: "/videos", label: "Video Library", icon: Clapperboard },
-  { to: "/publishing", label: "Publishing Manager", icon: Send },
-  { to: "/browser", label: "Browser Accounts", icon: MonitorSmartphone },
-  { to: "/calendar", label: "Content Calendar", icon: CalendarDays },
+  { to: "/publishing", label: "Publishing", icon: Send },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },
 ];
 
-const bottomNavigation = [{ to: "/settings", label: "Connections & Settings", icon: Settings2 }];
+const bottomNavigation = [{ to: "/settings", label: "Settings", icon: Settings2 }];
 
 const pageTitles: Record<string, string> = {
   "/": "Overview",
   "/channels": "My Channels",
-  "/create": "Create Content",
-  "/scripts": "Story & Script Studio",
-  "/voice": "Voice & Music Lab",
-  "/animation": "Animation Studio",
-  "/agents": "Animation Agents",
+  "/create": "Create",
+  "/production": "Production",
   "/videos": "Video Library",
-  "/publishing": "Publishing Manager",
-  "/browser": "Browser Accounts",
-  "/calendar": "Content Calendar",
-  "/settings": "Connections & Settings",
+  "/publishing": "Publishing",
+  "/scripts": "Story & Script Studio",
+  "/voice": "Voice & Music",
+  "/animation": "Animation",
+  "/agents": "Animation Agents",
+  "/browser": "Browser Profiles",
+  "/calendar": "Calendar",
+  "/settings": "Settings",
 };
 
 export function AppShell() {
@@ -64,7 +55,6 @@ export function AppShell() {
   const toast = useToast();
   const { channels, activeJobs, selectedChannelId, setSelectedChannelId, jobs, refreshJobs } = useAppStore();
   const [channelMenu, setChannelMenu] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [version, setVersion] = useState("1.0.0");
 
   useEffect(() => {
@@ -75,7 +65,6 @@ export function AppShell() {
 
   useEffect(() => {
     setChannelMenu(false);
-    setHelpOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -263,10 +252,10 @@ export function AppShell() {
             <div className="mt-2 flex items-center justify-between px-2">
               <button
                 type="button"
-                onClick={() => setHelpOpen(true)}
+                onClick={() => navigate("/settings")}
                 className="flex items-center gap-1 text-[10px] font-semibold text-muted/70 transition hover:text-ink"
               >
-                <CircleHelp size={11} /> Help & honest limits
+                <Settings2 size={11} /> Settings & diagnostics
               </button>
               <span className="text-[9px] font-semibold text-muted/40">v{version}</span>
             </div>
@@ -309,52 +298,6 @@ export function AppShell() {
           </main>
         </div>
       </div>
-
-      {helpOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-6">
-          <div className="absolute inset-0 bg-[#3f3a46]/25 backdrop-blur-[3px]" onClick={() => setHelpOpen(false)} />
-          <div className="relative w-full max-w-lg overflow-hidden rounded-[26px] border border-white bg-[#fdfbf7] shadow-lift">
-            <div className="flex items-start justify-between border-b border-ink/[0.06] px-6 py-5">
-              <div>
-                <h2 className="display text-[22px]">What Katha Studio does — and doesn't</h2>
-                <p className="mt-1 text-[12px] text-muted">An honest guide to the studio's real capabilities.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                className="rounded-lg p-1.5 text-muted hover:bg-ink/5"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="space-y-4 px-6 py-5 text-[12.5px] leading-relaxed text-ink/75">
-              <p>
-                <strong className="text-ink">Real:</strong> local project storage, script structure, voice generation
-                (with your keys), production packages, FFprobe validation, YouTube OAuth uploads, scheduling
-                confirmation from YouTube, backups and logs.
-              </p>
-              <p>
-                <strong className="text-ink">Handoff:</strong> Claude Code, Google Antigravity and manual production share
-                one permanent channel project. Claude Code uses its official CLI; Antigravity opens the real folder. Katha
-                never injects fake prompts or reads credentials.
-              </p>
-              <p>
-                <strong className="text-ink">Needs your accounts:</strong> OpenCode Zen, OpenRouter, ElevenLabs and
-                YouTube. Demo mode is clearly labelled and generates fictional sample material, not researched facts.
-              </p>
-              <p className="rounded-xl bg-peach/50 px-3 py-2 text-[11.5px] text-[#8a5f48]">
-                Instagram is available through a manual workflow and a guided, isolated browser profile. Katha fills the
-                real website but never claims success until the website confirms it.
-              </p>
-              <div className="flex justify-end">
-                <Button size="sm" onClick={() => setHelpOpen(false)}>
-                  Understood
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -1,50 +1,50 @@
 # Katha Studio
 
-Katha Studio is a local-first Windows desktop studio for turning an idea into a finished story film. It brings ideation, research notes, multi-part scripts, character voices, music, a shared multi-agent animation project (Claude Code, Google Antigravity or manual), video validation, YouTube publishing, and isolated browser profiles for YouTube and Instagram into one calm, warm interface.
+Katha Studio is a local-first Windows desktop studio for turning an idea into a finished story film. It keeps each channel's creative world separate, gives every content style a permanent production workspace, analyses real reference material, writes and voices scripts, renders a real video, and takes approved films through official YouTube publishing or a prepared Instagram workflow.
 
 It is a personal production tool, not a SaaS dashboard. Everything is stored on your computer. External services are only used when you connect them with your own accounts and keys.
 
 ![Katha Studio overview](docs/screenshots/overview.png)
 
-> Screenshots in this repository use the built-in demo mode and sample data. Demo ideas, scripts and "videos" are fictional examples, clearly labelled **Demo** in the app.
+> Screenshots in this repository use the built-in demo mode and sample data. Demo ideas, scripts and videos are fictional examples, clearly labelled **Demo** in the app.
 
 ---
 
 ## What it does
 
-- **Channels** - create a permanent channel workspace with a reusable `ANIMATION_PROJECT`, brand notes, visual style guide, character bible, audio guide and a shared output folder with `READY`, `REVIEWED`, `PUBLISHED` and `FAILED` subfolders.
-- **Ideation** - generate content ideas from a prompt, links, files or notes with OpenCode Zen or OpenRouter. A fully offline demo mode is available for trying the workflow without an API key.
-- **Story & Script Studio** - develop selected ideas into multi-part scripts with scenes, dialogue, speakers, emotion and delivery notes. Edit everything.
-- **Voice & Music Lab** - generate one audio file per dialogue line with ElevenLabs, or use the real Windows SAPI fallback. Import and analyse music, and preview it in the app.
-- **Animation Studio** - prepare a production package, a master production task and a folder-based handoff. Claude Code, Google Antigravity and manual production share one permanent project per channel; each episode is locked to one agent at a time.
-- **Animation Agents** - detect the official Claude Code CLI and Google Antigravity, create real agent handoffs, launch the selected tool, inspect locks and manage a shared skill library plus MCP definitions.
-- **Video Library** - import finished films by hand or scan the channel output tree. Every file is validated with FFprobe, fingerprinted to prevent duplicates, thumbnailed, tagged with its output state, and linked back to its project when possible. The library includes search, filters, a table/grid view, bulk output-state changes and archiving.
-- **Publishing Manager** - official YouTube OAuth uploads, thumbnails, captions, privacy and scheduling. Instagram can be prepared as a manual post or published through a guided, isolated browser profile, with your explicit confirmation before the final post.
-- **Browser Accounts** - six seeded isolated Chromium profiles (four YouTube, two Instagram, extensible). You sign in manually on the official website; Katha verifies the signed-in identity and never stores passwords, cookies or tokens.
-- **Content Calendar** - see local plans, YouTube-confirmed schedules and Instagram plans in one month view.
-- **Connections & Settings** - keys in Windows Credential Manager, provider model selection from live catalogues, agent detection, skill/MCP and browser summaries, storage paths, backups, job history, logs and diagnostics.
+- **Overview** - a channel-scoped studio dashboard: active jobs, films awaiting approval, upcoming publications, failures and recent channel videos. It never mixes in another channel's work.
+- **My Channels** - each channel has an identity, audience, brand, timezone, social destinations and one or more independent **content styles**. The existing `ANIMATION_PROJECT` becomes the default style; nothing is moved or rebuilt.
+- **Create** - choose a channel and style, add reference material (video, audio, images, PDF, public URLs, notes or an objective), and run a real reference analysis. You get an editable creative brief and choose the format: one film, a long story in parts, independent shorts, or a long master plus shorts.
+- **Production** - one workspace per story with Overview, Script, Voice & Music, Animation, Videos and Publishing tabs. Edit a scene or line without regenerating the whole story. Voice files survive a failed render.
+- **Video Library** - finished films imported by hand or from the style output tree. Every file is validated with FFprobe, thumbnailed, fingerprinted and deduplicated. Originals are never moved or deleted.
+- **Publishing** - a real review queue with preview, metadata, destinations, schedule validation and an explicit decision. Only approved videos can publish. YouTube uses official OAuth; Instagram is prepared manually or through a guided, isolated browser profile.
+- **Calendar** - local plans, YouTube-confirmed schedules and prepared Instagram items in one month view.
+- **Settings** - AI providers, voice providers, animation engines, social accounts, browser profiles, storage, automation, backups and diagnostics. Keys live in Windows Credential Manager.
+
+Each content style owns a permanent workspace with a visual guide, character bible, rigs, backgrounds, props, expressions, effects, templates, fonts, music guidance, references, render settings, agent instructions and its own `Outputs/<channel-slug>/<style-slug>` tree.
 
 ## What it deliberately does not do
 
-- It does not publish to Instagram or YouTube without your explicit confirmation, and it never stores social passwords, cookies or tokens. Chromium owns each browser profile's session; Katha stores only profile metadata and status.
-- It does not drive Claude's UI, inject prompts, or read Claude credentials. Claude Code is launched through the official CLI; Antigravity is opened with the real project folder; manual handoff is always available.
-- It does not claim a browser publish succeeded until the website itself confirms it. CAPTCHA, 2FA or an unverified identity stops the job and preserves the real state.
-- It does not install an imported skill without review. Scripts, dependencies and permission hints are shown before approval.
-- It does not invent YouTube confirmation. A schedule is only marked as confirmed after YouTube accepts it.
-- It does not hide failures. Upload, generation, agent and packaging errors are stored on the job or record and shown in the interface.
-- It does not bundle API keys, OAuth clients or accounts. You add your own when you want those integrations.
+- It does not claim a URL was analysed when the page is private, login-protected, blocked or unsupported. It asks for an upload instead.
+- It does not copy protected work. Reference analysis records high-level creative characteristics; generated stories, characters and scenes must be original.
+- It does not treat LLM text as a finished film. Only a real FFprobe-valid video counts as a render.
+- It does not publish an unapproved video, or mark a YouTube schedule confirmed before YouTube accepts it.
+- It does not automate Claude's web UI, inject prompts or read Claude credentials. Claude API calls use the official API when configured; the web handoff prepares files for you to open yourself.
+- It does not bypass CAPTCHA, OTP, 2FA or security checks. Instagram stops with a real error or `manual_required`.
+- It does not store social passwords, cookies or browser sessions in SQLite. Chromium owns each profile; Katha stores metadata and verified identity only.
+- It does not hide failures. Errors are stored on the job or record and shown in the interface.
 
 ## Requirements
 
 | Component | Requirement |
 | --- | --- |
 | Operating system | Windows 10 or 11, x64 |
-| Node.js | 20 or newer (for source installs and development) |
-| Python | 3.11 or newer (for source installs; tested with 3.13) |
+| Node.js | 20 or newer (source installs and development) |
+| Python | 3.11 or newer (source installs; tested with 3.13) |
 | Media tools | FFmpeg and FFprobe. Bundled through npm for source installs and in the installer. |
-| Google Chrome or Microsoft Edge | Optional. Required only for guided browser publishing. Katha uses the installed Chromium browser through Playwright. |
-| Animation agents | Optional. Install the official Claude Code CLI and/or Google Antigravity, and sign in yourself. |
-| Optional accounts | OpenCode Zen or OpenRouter, ElevenLabs, Google/YouTube, Instagram |
+| Google Chrome or Microsoft Edge | Optional. Required only for guided browser publishing. |
+| Animation agents | Optional. Claude Code, Google Antigravity, a configured Claude API key, or manual production. |
+| Optional accounts | OpenCode Zen, OpenRouter, Anthropic, ElevenLabs, Google/YouTube, Instagram |
 
 ## Install
 
@@ -79,14 +79,15 @@ See [INSTALLATION.md](INSTALLATION.md) for full details, build instructions and 
 
 ## First run
 
-1. Create a channel in **My Channels**. This creates its permanent animation project and shared output folders.
-2. Open **Create Content**, choose the channel, and either connect an AI provider in **Connections & Settings** or switch on **Offline demo mode**.
-3. Generate ideas, select one or two, and write the scripts.
-4. Review the script in **Story & Script Studio**, generate voice lines, and approve it.
-5. Generate a production package and choose an animation agent in **Animation Studio** or **Animation Agents**. Claude Code and Antigravity are optional; manual handoff always works.
-6. Put the rendered film in the channel output folder, preferably in `READY`, `REVIEWED`, `PUBLISHED` or `FAILED`. Katha imports it, or you can import it by hand in **Video Library**.
-7. Connect YouTube in **Publishing Manager** if you want to upload or schedule. Prepare an Instagram post manually, or use a verified profile in **Browser Accounts** for guided publishing.
-8. Use **Content Calendar** to see what is planned and what YouTube has confirmed.
+1. Create a channel in **My Channels**. The app maps its existing animation project to a **Default style** and prepares a style-scoped output tree.
+2. Add a second style if the channel needs another visual world. Each style has its own workspace, guides, character bible and outputs.
+3. Open **Create**, choose the channel and style, and add references. Connect an AI provider in **Settings > AI Providers**, or switch on **Demo mode** for clearly labelled fictional material.
+4. Analyse the references, edit the brief, choose a format, and write the script.
+5. Open **Production** and work through Script, Voice & Music, Animation and Videos. Voice generation uses the saved voice profile; a failed render does not discard successful audio.
+6. Render with the FFmpeg storyboard engine (always available) or a detected Remotion project. Validate the real output with FFprobe.
+7. Approve the film in **Publishing > Review queue**. Approval validates the file, metadata, destination mapping and schedule before creating a publication job.
+8. Connect YouTube in **My Channels > Connections** or **Settings > Social Accounts** for official uploads. Prepare Instagram manually or through a verified browser profile.
+9. Use **Calendar** to see what is planned, scheduled and confirmed.
 
 A complete walkthrough is in [USER_GUIDE.md](USER_GUIDE.md).
 
@@ -95,50 +96,66 @@ A complete walkthrough is in [USER_GUIDE.md](USER_GUIDE.md).
 | Data | Default location |
 | --- | --- |
 | Database, backups, logs, thumbnails | `%LOCALAPPDATA%\Katha Studio` |
-| Channels, animation projects, packages, music, outputs | `Documents\Katha Studio` |
+| Channels, style workspaces, packages, music, outputs | `Documents\Katha Studio` |
 | API keys and OAuth tokens | Windows Credential Manager, service `KathaStudio` |
 
-You can move the workspace and individual storage roots in **Connections & Settings > Studio**. Back up from the same screen. The database is SQLite with versioned migrations.
+Style output folders follow:
+
+```text
+Documents\Katha Studio\Outputs\<channel-slug>\<style-slug>\
+  Shorts\
+  Long_Form\
+  READY\
+  REVIEWED\
+  SCHEDULED\
+  PUBLISHED\
+  FAILED\
+```
+
+The database is SQLite with versioned migrations. Schema version 3 adds channel styles, connections, reference analyses, production stages, short clips and review decisions without deleting or rewriting earlier data.
 
 ## Accounts and keys
 
 | Integration | What you need | Where it is used |
 | --- | --- | --- |
-| OpenCode Zen | Zen API key | Ideas, scripts, metadata |
-| OpenRouter | OpenRouter API key | Ideas, scripts, metadata |
-| ElevenLabs | API key and a voice | Per-line narration |
-| YouTube | Google Cloud OAuth client (Desktop app) and a YouTube channel | Uploads, schedules, thumbnails, captions |
+| OpenCode Zen | Zen API key | Planning, scripts, metadata, reference text analysis |
+| OpenRouter | OpenRouter API key | Planning, scripts, metadata, vision/text reference analysis |
+| Anthropic | Anthropic API key (optional) | Claude API planning, scripts and reference analysis |
+| ElevenLabs | API key and a voice | Narration and transcription (Scribe) |
+| YouTube | Google Cloud OAuth client (Desktop app) and a YouTube channel | Official uploads, schedules, thumbnails, captions |
 | Windows SAPI | Nothing | Offline narration fallback |
-| Claude Desktop / Claude Code | Your own Claude installation and account | Animation handoff, outside Katha Studio |
-| Google Antigravity | Your own Antigravity installation and account | Opens the permanent animation project |
+| Claude Code / Claude web | Your own Claude installation and account | Local handoff or manual web handoff, outside automatic extraction |
+| Google Antigravity | Your own Antigravity installation and account | Opens the permanent style project |
 | Instagram | Nothing stored in Katha Studio | Prepared manual post, or guided publishing through a verified browser profile |
-| Browser profiles | Google Chrome or Microsoft Edge and a manual sign-in on each site | Guided YouTube/Instagram publishing; Chromium owns the session |
+| Browser profiles | Google Chrome or Microsoft Edge and a manual sign-in on each site | Guided Instagram publishing; Chromium owns the session |
 
-Model IDs are never hard-coded as the only choice. Katha Studio loads the live catalogue from the provider after a key is connected and lets you pick a model. A saved default is used when the catalogue cannot be loaded.
+Model IDs are not hard-coded as the only choice. Katha Studio loads the live catalogue from the provider after a key is connected and lets you pick a model. A saved default is used when the catalogue cannot be loaded.
 
 ## Build and test
 
 ```powershell
-npm run typecheck        # TypeScript renderer and Electron checks
-npm run build            # renderer + Electron production build
+npm run typecheck        # TypeScript renderer check
+npx tsc -p electron/tsconfig.json --noEmit
+npm run build            # typecheck + renderer + Electron production build
 npm run build:backend    # PyInstaller backend executable
 npm run dist             # build everything and create the NSIS installer
 npm test                 # pytest, typecheck and production renderer build
 npm run test:e2e         # Playwright Electron tests (builds first)
 ```
 
-The test suite covers the real local flows: channel creation, demo ideation, script generation, Windows SAPI narration, package generation, FFprobe video import from the output tree, duplicate prevention, media serving, publications, Instagram manual items, calendar, settings, backups, diagnostics, agent detection and handoff locking, skill approval, browser profile seeding and the packaged app.
+The suite covers the real local flows: channel and multi-style creation, reference-first Create with demo mode, production tabs, style-scoped `READY` import, review queue, Instagram manual preparation, calendar, settings diagnostics and a clean renderer console. Backend guard tests cover scheduling, requested-slot validation, approval gating, render failure preserving voice, and shorts planning from real narration timing.
 
-What cannot be tested here without your accounts: live Zen/OpenRouter generation, live ElevenLabs synthesis, real YouTube OAuth/upload, real Instagram posting, and a real Claude Code/Antigravity production run. The app reports those states honestly instead of pretending they succeeded. The credential-dependent acceptance tests and exact manual steps are listed in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md).
+What cannot be tested here without your accounts: live Zen/OpenRouter/Anthropic generation, live ElevenLabs synthesis and transcription, real YouTube OAuth/upload/schedule confirmation, real Instagram posting, and a real Claude/Antigravity production run. The app reports those states honestly instead of pretending they succeeded. The credential-dependent acceptance tests and exact manual steps are listed in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md).
 
 ## Documentation
 
 - [INSTALLATION.md](INSTALLATION.md) - setup, build, installer, first run, uninstall
 - [USER_GUIDE.md](USER_GUIDE.md) - every screen and workflow
-- [ARCHITECTURE.md](ARCHITECTURE.md) - processes, data model, jobs, security, packaging
-- [INTEGRATIONS.md](INTEGRATIONS.md) - Zen, OpenRouter, ElevenLabs, YouTube, animation agents, browser publishing, Instagram
+- [ARCHITECTURE.md](ARCHITECTURE.md) - processes, data model, jobs, staging, security, packaging
+- [INTEGRATIONS.md](INTEGRATIONS.md) - AI providers, ElevenLabs, YouTube, Claude/Antigravity, Instagram
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) - logs, diagnostics, common failures and fixes
-- [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md) - what is verified automatically and what awaits your authentication
+- [docs/MIGRATION_V3.md](docs/MIGRATION_V3.md) - schema 2 to 3 migration report and rollback
+- [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md) - what is verified automatically and what awaits authentication
 
 ## Project structure
 
@@ -152,7 +169,7 @@ src/                   React renderer (pages, components, store, lib)
 e2e/                   Playwright Electron tests
 scripts/               setup, start, test and packaging scripts
 build/                 app icon and PyInstaller work files
-docs/                  screenshots
+docs/                  screenshots, acceptance tests, migration report
 ```
 
 ## License

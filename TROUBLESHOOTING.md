@@ -3,7 +3,7 @@
 Katha Studio is designed to fail visibly. When something goes wrong, the real error is usually in one of three places:
 
 1. the message in the interface or on the affected record,
-2. **Connections & Settings > Diagnostics**,
+2. **Settings > Backups & Diagnostics**,
 3. the log files.
 
 Start there before changing anything.
@@ -14,14 +14,15 @@ Start there before changing anything.
 
 ### Run Diagnostics
 
-Open **Connections & Settings > Diagnostics**. It checks:
+Open **Settings > Backups & Diagnostics**. It checks:
 
 - FFmpeg and FFprobe availability and paths,
 - Windows Credential Manager availability,
 - SQLite connectivity and database path,
 - free disk space,
+- timezone data availability,
 - Claude Desktop and Claude Code detection,
-- OpenCode Zen, OpenRouter and ElevenLabs configuration.
+- OpenCode Zen, OpenRouter, Anthropic and ElevenLabs configuration.
 
 The same panel shows the app version, Windows version, Python version, database path, workspace path and log path. Use **Open logs** to open the log folder.
 
@@ -39,7 +40,7 @@ Secrets are redacted by the logging filter. Still, review logs before sharing th
 
 ### Check jobs
 
-The top bar shows active jobs. **Connections & Settings > Jobs** shows recent jobs with status, progress and error text. A failed job keeps its error; retrying creates a new attempt. If a job was interrupted by a crash, it is marked failed at the next startup.
+The top bar shows active jobs. **Settings > Backups & Diagnostics > Jobs** shows recent jobs with status, progress and error text. A failed job keeps its error; retrying creates a new attempt. If a job was interrupted by a crash, it is marked failed at the next startup. It is not re-run automatically, so an interrupted upload cannot be sent twice without your action.
 
 ---
 
@@ -148,21 +149,21 @@ Try:
 
 ### A key was saved but the provider says "not connected"
 
-- Re-open **Connections & Settings**. The status comes from the credential store, not from a cached value.
-- Confirm the key was saved under the correct provider. Zen, OpenRouter and ElevenLabs use separate entries.
+- Re-open **Settings**. The status comes from the credential store, not from a cached value.
+- Confirm the key was saved under the correct provider. Zen, OpenRouter, Anthropic and ElevenLabs use separate entries.
 - If you changed Windows users, credentials from the other user are not visible.
 
 ### Replacing or removing a key
 
-Use **Replace key** or **Remove** in Connections. Removing a key also clears the provider's tested status. It does not delete projects or generated audio.
+Use **Replace key** or **Remove** in **Settings > AI Providers** or **Settings > Voice Providers**. Removing a key also clears the provider's tested status. It does not delete projects or generated audio.
 
 ---
 
-## OpenCode Zen and OpenRouter
+## OpenCode Zen, OpenRouter and Anthropic
 
 ### "Choose a model ... before generating content"
 
-No model is selected. Open **Connections & Settings**, connect the provider, wait for the live catalogue, and select a model. The app does not guess a model ID.
+No model is selected. Open **Settings > AI Providers**, connect the provider, wait for the live catalogue, and select a model. The app does not guess a model ID.
 
 ### The model list does not load
 
@@ -170,10 +171,18 @@ No model is selected. Open **Connections & Settings**, connect the provider, wai
 - Check the network and any proxy. The backend calls the provider directly over HTTPS.
 - A 401 means the key is wrong. A 403 means the account lacks access. A 429 means rate limiting.
 - If the catalogue endpoint is temporarily unavailable, the saved default model is used for generation. If no default is saved, choose one when the catalogue returns.
+- Anthropic's catalogue requires the `anthropic-version` header. Katha sends it; an outdated backend build may not. Rebuild if the Anthropic test fails with a version error.
 
 ### "The saved model is not in the catalogue"
 
 Providers retire models. Select a current model. A stale model produces the provider's own error, usually a 400 or 404, which is shown in the job.
+
+### Anthropic rejects the request
+
+- Confirm the key is an Anthropic API key, not a Claude web session token.
+- Confirm the selected model supports the request. Vision analysis needs a vision-capable Claude model.
+- The official Messages API is called at `https://api.anthropic.com/v1/messages`. Katha never reads a Claude website session.
+- If the key is missing, generation stops with a clear message instead of silently using another provider.
 
 ### Generation times out
 
@@ -189,7 +198,7 @@ AI output can be wrong or truncated. The script generator validates structure an
 
 ### "ElevenLabs is not connected"
 
-Add the API key in Connections. The voice lab does not fall back to a fake voice.
+Add the API key in **Settings > Voice Providers**. The voice lab does not fall back to a fake voice.
 
 ### 401 rejected API key
 
@@ -219,7 +228,7 @@ Check the generated file in the project's `AUDIO\PART_XX` folder and play it in 
 ### Windows voice says nothing
 
 1. Confirm voices exist in **Windows Settings > Time & language > Speech**.
-2. Test the Windows voice in Connections & Settings.
+2. Test the Windows voice in **Settings > Voice Providers**.
 3. Run the SAPI script manually:
 
    ```powershell
@@ -244,15 +253,15 @@ The watcher requires:
 - an mtime at least 5 seconds old,
 - the file seen in two scans at least 8 seconds apart.
 
-It scans the output root and the `READY`, `REVIEWED`, `PUBLISHED` and `FAILED` subfolders to a depth of two. Wait at least 15 seconds after the file stops changing, or use **Video Library > Scan folders**. If it still does not import, read the import history and the backend log for the FFprobe error.
+It scans the style output folders first, then legacy channel folders, to a depth of two. It looks in `Outputs/<channel-slug>/<style-slug>/Shorts` and `Long_Form` masters plus the `READY`, `REVIEWED`, `SCHEDULED`, `PUBLISHED` and `FAILED` state folders. Wait at least 15 seconds after the file stops changing, or use **Video Library > Scan folders**. If it still does not import, read the import history and the backend log for the FFprobe error.
 
 ### The output state is blank
 
-A blank state means the file was found directly in the output root or outside a recognised state folder. Move it into `READY`, `REVIEWED`, `PUBLISHED` or `FAILED`, then scan again, or select the video in the library and set the output state in bulk.
+A blank state means the file was found directly in the output root or outside a recognised state folder. Move it into `READY`, `REVIEWED`, `SCHEDULED`, `PUBLISHED` or `FAILED`, then scan again, or select the video in the library and set the output state in bulk.
 
 ### A state folder does not exist
 
-Open **Connections & Settings > Production**, choose the channel and choose **Ensure folders**. The workspace refresh creates the four state folders without deleting anything.
+Open **My Channels**, choose the channel, open **Styles** and refresh the style workspace. The refresh creates the master and state folders without deleting anything. A new style creates its output tree automatically.
 
 ### "This video is already in the library"
 
@@ -262,13 +271,119 @@ The path is already recorded, case-insensitively. This is intentional duplicate 
 
 The file's mtime is too recent. Wait for the render or copy to finish, then scan again.
 
-### The wrong title or channel is linked
+### The wrong title, channel or style is linked
 
-Katha Studio links by path and filename. Rename the file to match the project or episode, or edit the video's title and channel in the detail drawer. Linking is best-effort; it never invents a match.
+Katha Studio links by path and filename. Files under `Outputs/<channel>/<style>/...` are linked to that channel and style. Rename the file to match the project or episode, or edit the video's channel/style in the detail drawer. Linking is best-effort; it never invents a match. Files that cannot be assigned confidently go to **Unassigned Outputs**.
 
 ### A placeholder video says "File not on disk"
 
 A placeholder is created when a script completes. It represents the expected film. Import the real file or scan the output folder. The placeholder becomes a real video when a matching file is found.
+
+### A video imports but cannot be approved
+
+New imports start with `approval_status = pending` even when they came from `READY`. Open **Publishing > Review queue** and approve the film. An unapproved video is refused by the upload endpoint.
+
+---
+
+## Content styles and workspaces
+
+### An existing channel has no style
+
+On startup the app maps every existing channel to a default style automatically. If the style is still missing, open **My Channels**, select the channel and open **Styles**. Refresh the channel; the default style is created from the channel's `ANIMATION_PROJECT` without moving files.
+
+### Where is the style workspace?
+
+The default style uses the channel's original `ANIMATION_PROJECT`. Later styles use `Channels/<channel-slug>/styles/<style-slug>` under the workspace. Each style has its own guides, character bible, assets and output folder.
+
+### Files look duplicated after adding a style
+
+They should not be. A new style gets a new workspace and `Outputs/<channel>/<style-slug>`. If files were copied manually, keep the originals. Deleting a style is refused while projects or videos reference it, and the default style cannot be removed until another style becomes default.
+
+### A render uses the wrong characters or backgrounds
+
+Production reads the style profile, character bible and asset manifest for the selected style. Confirm the project's style in **Production > Overview**, then refresh the style workspace. Do not point two unrelated worlds at the same style folder.
+
+---
+
+## Reference analysis
+
+### "Creative text analysis unavailable"
+
+No text or vision provider is configured. Katha still extracts real frames and audio and produces a local brief from your notes and media metadata, but it labels the missing AI analysis. Connect a provider in **Settings > AI Providers** and retry the analysis if you want creative interpretation.
+
+### A URL was not analysed
+
+Private, login-protected, blocked, region-locked or unsupported URLs cannot be read. Katha records the failure instead of pretending it succeeded. Download the file and upload it, or paste a public link that works without signing in.
+
+### Some frames or audio failed
+
+The completeness panel lists each failed item. A damaged frame, an unsupported audio codec or a timeout does not invalidate the rest of the analysis. Retry the analysis, or upload a cleaner copy. Real FFprobe/FFmpeg errors are preserved.
+
+### Vision analysis did not run
+
+Frames need a configured vision-capable model. A text-only model can analyse notes and transcripts but not images. Select a vision model in **Settings > AI Providers**, or accept the local analysis and edit the brief manually.
+
+### Transcription failed
+
+ElevenLabs Scribe requires a configured ElevenLabs key and a supported audio track. The analysis continues without a transcript and records the error. You can add a transcript or notes manually before planning.
+
+---
+
+## Production stages and rendering
+
+### A stage is failed or stuck
+
+Open **Production > Overview**. The stage shows its real error and the last successful stage. Fix the cause, then retry that stage. Downstream stages do not complete after an upstream failure. A failed render does not delete successful voice files; retry the render without regenerating audio.
+
+### A job was interrupted by a crash
+
+At the next startup, queued and running jobs are marked failed with "Katha Studio closed before this job finished." Nothing is re-uploaded or re-rendered automatically. Open the project or **Settings > Backups & Diagnostics > Jobs**, review the error and retry. This prevents duplicate uploads and renders after a restart.
+
+### FFmpeg storyboard render is slow
+
+The guaranteed renderer draws frames in Python and encodes with FFmpeg. High resolution and long films take time. Use a smaller preview resolution or a shorter section to test, then render the final at full size. Progress is reported on the stage and job.
+
+### Remotion is not detected
+
+Remotion is used only when a valid Remotion project exists in the selected style workspace. Otherwise the engine reports unavailable and FFmpeg storyboard remains the honest fallback. Katha does not invent a Remotion project or claim a render it did not perform.
+
+### A render finished but the video is not in the library
+
+Only an FFprobe-validated output counts. Check the stage error and the output path. Put the file in `Outputs/<channel>/<style>/READY` and scan, or import it manually. The original file is never deleted.
+
+### A short cuts mid-sentence
+
+Shorts are planned from narration timing, scene and sentence boundaries and natural pauses. If a boundary is wrong, edit the short's start/end or narration in **Production**, or regenerate the short plan after fixing the script/audio. The local planner is the fallback when no AI planner is configured.
+
+---
+
+## Review, approval and scheduling
+
+### "Approval requires at least one verified destination"
+
+Open **My Channels > Connections** and map a YouTube or Instagram destination to this channel. Verify the identity and test it. A destination from another channel cannot be used silently.
+
+### Approval is blocked by validation
+
+The review queue lists each issue: missing file, FFprobe failure, short or missing metadata, unverified account, past or duplicate time, or too little spacing. Fix the issue and refresh. Approval will not create publication jobs while validation fails.
+
+### "This time is already used"
+
+The scheduling engine refuses duplicate slots and times closer than the channel's minimum interval. Choose the suggested next slot or a different time. Reviewer-chosen times override preferred days/windows but still pass future, duplicate and interval checks.
+
+### "Unknown timezone"
+
+Windows Python needs the `tzdata` package. Reinstall backend requirements:
+
+```powershell
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+```
+
+Then restart the app. The packaged build collects `tzdata`; if the error appears only in a packaged build, rebuild with `npm run dist`.
+
+### A video was approved but not uploaded
+
+Approval creates the publication job; the upload still needs a working connection and quota. Check **Publishing > Activity** for the real YouTube error. A local `scheduled` record with no `confirmed_at` is not a confirmed YouTube schedule.
 
 ---
 
@@ -294,21 +409,26 @@ Read the message on the page. Common causes:
 - the state value did not match because the app restarted,
 - the client secret was replaced between starting and finishing the flow.
 
-Start the connection again from **Publishing Manager**.
+Start the connection again from **Settings > Social Accounts** or **My Channels > Connections**.
 
 ### A channel does not appear after consent
 
-Choose **Refresh** in Publishing Manager. The account is created only after the token exchange and the channel lookup succeed. If the channel has no upload permission, Google may return an empty channel list.
+Choose **Refresh** in **Settings > Social Accounts**. The account is created only after the token exchange and the channel lookup succeed. If the channel has no upload permission, Google may return an empty channel list.
+
+### The account is connected but the channel cannot use it
+
+A YouTube account is not automatically assigned to a Katha channel. Open **My Channels > Connections**, add a destination, choose the account, verify the identity and set it as default if needed. A connection from another Katha channel is refused without an explicit confirmation.
 
 ### Upload fails immediately
 
 Check, in order:
 
-1. the video file still exists and is readable,
-2. FFprobe validated it,
-3. the selected account is connected,
-4. the title/description/tags are within YouTube's limits,
-5. the daily quota is not exhausted.
+1. the video is approved in **Publishing > Review queue**,
+2. the video file still exists and is readable,
+3. FFprobe validated it,
+4. the selected destination belongs to this channel, is enabled and has a verified identity,
+5. the title/description/tags are within YouTube's limits,
+6. the daily quota is not exhausted.
 
 The job stores Google's error text. Do not retry blindly; fix the cause.
 
@@ -336,7 +456,7 @@ The video may have uploaded while the thumbnail or captions failed. The error is
 
 Detection checks standard install locations and `PATH`. If an agent is installed elsewhere:
 
-- set the Claude Code CLI path or Antigravity path in **Connections & Settings > Production** or **Animation Agents > Agents**,
+- set the Claude Code CLI path or Antigravity path in **Settings > Automation** or **Animation Agents > Agents**,
 - for Claude Code, ensure the official `claude` executable is on `PATH` or point Katha at it,
 - for Antigravity, point Katha at `Antigravity.exe`.
 
@@ -348,7 +468,7 @@ A project or episode lock is active. Open **Animation Agents > Activity** (or th
 
 ### Claude Code opens but the task is missing
 
-Open the episode folder and read `PRODUCTION_TASK.md`. If the terminal opened without it, prepare a new handoff and choose **Open Claude Code terminal** again. Katha never injects a prompt into a running chat.
+Open the style's `episodes/<story-slug>/` folder and read `PRODUCTION_TASK.md`. If the terminal opened without it, prepare a new handoff and choose **Open Claude Code terminal** again. Katha never injects a prompt into a running chat.
 
 ### The captured Claude Code run failed
 
@@ -356,7 +476,7 @@ Read the recorded exit code, stdout and stderr in the handoff. Common causes are
 
 ### Antigravity did not open the project
 
-Make sure the app path is correct and Antigravity is installed. If the app opens without a folder, use **Open project folder** and choose the permanent project. Katha does not automate Antigravity's UI.
+Make sure the app path is correct and Antigravity is installed. If the app opens without a folder, use **Open project folder** and choose the style workspace. Katha does not automate Antigravity's UI.
 
 ### The package is missing files
 
@@ -364,7 +484,7 @@ Generate the package again from an approved script. Audio and subtitles are incl
 
 ### An agent did not produce a video
 
-Katha Studio does not control the agent's work. Check the handoff note, the package path and the agent's output. When a video exists, put it in `READY/` in the channel output folder or import it manually.
+Katha Studio does not control the agent's work. Check the handoff note, the package path and the agent's output. When a video exists, put it in `Outputs/<channel-slug>/<style-slug>/READY/` or import it manually.
 
 ### A render is not imported
 
@@ -376,7 +496,7 @@ See [Video import](#video-import). The watcher only imports stable, valid files.
 
 ### An imported skill is not approved
 
-This is intentional. Open **Animation Agents > Skills**, choose **Inspect**, read `SKILL.md`, the file list, scripts, dependencies and permission hints, then approve it. Nothing is copied into an agent project before approval.
+This is intentional. Open **Settings > Automation > Advanced** or **Animation Agents > Skills**, choose **Inspect**, read `SKILL.md`, the file list, scripts, dependencies and permission hints, then approve it. Nothing is copied into an agent project before approval.
 
 ### A skill is installed but the agent does not see it
 
@@ -392,11 +512,11 @@ By design, Katha stores environment variable **names** only. Add the values in t
 
 ---
 
-## Browser accounts and guided publishing
+## Browser profiles and guided publishing
 
 ### "Automation unavailable"
 
-Guided publishing needs Google Chrome and the bundled Playwright runtime. Install Chrome, then press **Refresh** in **Browser Accounts**. The manual Instagram workflow still works without Chrome.
+Guided publishing needs Google Chrome and the bundled Playwright runtime. Install Chrome, then press **Refresh** in **Settings > Browser Profiles**. The manual Instagram workflow still works without Chrome.
 
 ### A profile will not open
 
@@ -436,7 +556,7 @@ Removing a profile deletes its local Chromium user-data directory after confirma
 
 ### Create a backup
 
-**Connections & Settings > Studio > Backups > Create backup**. Backups are consistent SQLite copies in `%LOCALAPPDATA%\Katha Studio\backups`. The app also writes one on clean shutdown.
+**Settings > Backups & Diagnostics > Create backup**. Backups are consistent SQLite copies in `%LOCALAPPDATA%\Katha Studio\backups`. The app also writes one on clean shutdown.
 
 ### Restore a backup
 

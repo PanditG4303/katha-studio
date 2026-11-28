@@ -70,7 +70,7 @@ export function VoiceMusicPage() {
     <div className="animate-float-in">
       <PageHeader
         eyebrow="Give the story a voice"
-        title="Voice & Music Lab"
+        title="Voice & Music"
         description="Generate final dialogue audio with ElevenLabs or the offline Windows voice, and build a rights-aware music library for your films."
         actions={
           <Tabs
@@ -264,7 +264,7 @@ function VoiceStudio({ initialProjectId }: { initialProjectId: number | null }) 
           </div>
           {!elevenConnected ? (
             <div className="mt-3 rounded-xl bg-peach/40 px-3 py-2 text-[10.5px] leading-relaxed text-[#8a5f48]">
-              ElevenLabs is not connected. Add an API key in Connections & Settings, or use the Windows local voice.
+              ElevenLabs is not connected. Add an API key in Settings &gt; Voice Providers, or use the Windows local voice.
               Katha Studio never includes a hidden demo voice that pretends to be a real provider.
             </div>
           ) : null}

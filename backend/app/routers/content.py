@@ -152,7 +152,7 @@ def create_ideation(payload: IdeationRequest, db: Session = Depends(get_db)):
             provider = ai.resolve_provider(db, payload.provider)
             if not (payload.model or provider.default_model):
                 raise ai.AINotConfigured(
-                    f"Choose a model for {provider.label} in Connections & Settings before generating ideas."
+                    f"Choose a model for {provider.label} in Settings > AI Providers before generating ideas."
                 )
         except ai.AIError as exc:
             raise HTTPException(400, str(exc))

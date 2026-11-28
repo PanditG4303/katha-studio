@@ -51,7 +51,7 @@ export function ProviderModelPicker({
   compact?: boolean;
 }) {
   const { providers } = useAppStore();
-  const aiProviders = providers.filter((item) => ["zen", "openrouter"].includes(item.provider) && item.enabled !== false);
+  const aiProviders = providers.filter((item) => ["zen", "openrouter", "anthropic"].includes(item.provider) && item.enabled !== false);
   const active = aiProviders.find((item) => item.provider === provider) || aiProviders[0];
   const providerReady = active?.credential_status === "configured";
   const { models, loading, error } = useModels(active?.provider || null, providerReady);
@@ -100,7 +100,7 @@ export function ProviderModelPicker({
         </Select>
         {!providerReady && active ? (
           <p className="mt-1 text-[10px] leading-snug text-muted">
-            Connect {active.label} in Connections &amp; Settings to load its model list. The saved default is used
+            Connect {active.label} in Settings &gt; AI Providers to load its model list. The saved default is used
             meanwhile.
           </p>
         ) : null}

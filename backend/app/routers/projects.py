@@ -8,7 +8,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Character, DialogueLine, Episode, Project, Scene, Video
+from ..models import Character, DialogueLine, Episode, ProductionStage, Project, Scene, Video
 from ..schemas import (
     ApproveScriptRequest,
     DialogueUpdate,
@@ -53,7 +53,18 @@ def get_project(project_id: int, db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
     if not project:
         raise HTTPException(404, "Project not found.")
-    return project_detail(db, project)
+    from ..services.production import ensure_project_stages, stage_dict
+
+    ensure_project_stages(db, project)
+    data = project_detail(db, project)
+    data["stages"] = [
+        stage_dict(row)
+        for row in db.query(ProductionStage)
+        .filter(ProductionStage.project_id == project.id)
+        .order_by(ProductionStage.id)
+        .all()
+    ]
+    return data
 
 
 @router.patch("/{project_id}")
@@ -61,7 +72,14 @@ def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
     project = db.get(Project, project_id)
     if not project:
         raise HTTPException(404, "Project not found.")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    values = payload.model_dump(exclude_unset=True)
+    if values.get("style_id"):
+        from ..models import ChannelStyle
+
+        style = db.get(ChannelStyle, values["style_id"])
+        if not style or style.channel_id != project.channel_id:
+            raise HTTPException(400, "Choose a style that belongs to this project's channel.")
+    for field, value in values.items():
         if value is not None:
             setattr(project, field, value)
     db.commit()
@@ -98,9 +116,26 @@ def approve_script(project_id: int, payload: ApproveScriptRequest, db: Session =
         project.status = "VOICE_READY" if all_ready else "AWAITING_VOICE"
         for video in db.query(Video).filter(Video.project_id == project.id).all():
             video.production_status = "VOICE_READY" if all_ready else "AWAITING_VOICE"
+        from ..services.production import ensure_project_stages, set_stage
+
+        ensure_project_stages(db, project)
+        set_stage(db, project.id, "SCRIPT_REVIEW", "completed", progress=100, message="Script approved.", commit=False)
+        set_stage(
+            db,
+            project.id,
+            "VOICE_GENERATION",
+            "completed" if all_ready else "pending",
+            progress=100 if all_ready else 0,
+            message="Voice is ready." if all_ready else "Generate narration audio for every line.",
+            commit=False,
+        )
     else:
         project.approved_at = None
         project.status = "SCRIPT_READY"
+        from ..services.production import ensure_project_stages, set_stage
+
+        ensure_project_stages(db, project)
+        set_stage(db, project.id, "SCRIPT_REVIEW", "pending", progress=0, message="Waiting for script approval.", commit=False)
     db.commit()
     return project_detail(db, project)
 

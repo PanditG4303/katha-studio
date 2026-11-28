@@ -49,7 +49,7 @@ def _provider_key(db: Session, provider: str) -> str | None:
 def list_elevenlabs_voices(db: Session) -> dict:
     key = _provider_key(db, "elevenlabs")
     if not key:
-        raise TTSError("Connect ElevenLabs in Connections & Settings first.")
+        raise TTSError("Connect ElevenLabs in Settings > Voice Providers first.")
     try:
         with httpx.Client(timeout=30) as client:
             response = client.get(
@@ -80,7 +80,7 @@ def list_elevenlabs_voices(db: Session) -> dict:
 def list_elevenlabs_models(db: Session) -> dict:
     key = _provider_key(db, "elevenlabs")
     if not key:
-        raise TTSError("Connect ElevenLabs in Connections & Settings first.")
+        raise TTSError("Connect ElevenLabs in Settings > Voice Providers first.")
     try:
         with httpx.Client(timeout=30) as client:
             response = client.get(
@@ -162,7 +162,7 @@ def synthesize_elevenlabs(
 ) -> None:
     key = _provider_key(db, "elevenlabs")
     if not key:
-        raise TTSError("ElevenLabs is not connected. Add the API key in Connections & Settings.")
+        raise TTSError("ElevenLabs is not connected. Add the API key in Settings > Voice Providers.")
     if not profile.provider_voice_id:
         raise TTSError(f"Voice profile “{profile.name}” has no ElevenLabs voice selected.")
     provider = db.query(Provider).filter(Provider.provider == "elevenlabs").first()
@@ -272,7 +272,7 @@ def _elevenlabs_error(response: httpx.Response) -> str:
     except Exception:
         detail = response.text[:300]
     if response.status_code == 401:
-        return "ElevenLabs rejected the API key. Check it in Connections & Settings."
+        return "ElevenLabs rejected the API key. Check it in Settings > Voice Providers."
     if response.status_code == 402:
         return "ElevenLabs reports that this account's plan or character limit does not allow this request. Check your ElevenLabs subscription or use the Windows local voice."
     if response.status_code == 429:
@@ -386,7 +386,12 @@ def run_tts_job(*, job_id: int, payload: dict, progress, check_cancel) -> dict:
         total = len(lines)
         provider_row = db.query(Provider).filter(Provider.provider == provider).first()
         if provider == "elevenlabs" and not credentials.has_secret("elevenlabs_api_key"):
-            raise TTSError("ElevenLabs is not connected. Add its API key in Connections & Settings.")
+            raise TTSError("ElevenLabs is not connected. Add its API key in Settings > Voice Providers.")
+        from .production import ensure_project_stages, set_stage
+
+        ensure_project_stages(db, project)
+        set_stage(db, project.id, "VOICE_GENERATION", "running", progress=2, message="Generating narration audio.", commit=False)
+        db.commit()
         for index, line in enumerate(lines):
             check_cancel()
             scene = db.get(Scene, line.scene_id)
@@ -399,7 +404,7 @@ def run_tts_job(*, job_id: int, payload: dict, progress, check_cancel) -> dict:
             )
             profile = resolve_voice_profile(db, line, project, channel, provider, requested_profile_id)
             if provider == "elevenlabs" and not profile:
-                error = "No ElevenLabs voice profile is assigned. Choose a voice in Voice & Music Lab."
+                error = "No ElevenLabs voice profile is assigned. Choose a voice in Voice & Music."
                 line.audio_status = "failed"
                 line.audio_error = error
                 failures.append({"line_id": line.id, "error": error})
@@ -467,6 +472,27 @@ def run_tts_job(*, job_id: int, payload: dict, progress, check_cancel) -> dict:
                 db.commit()
         # Update project/video status from actual line states.
         _refresh_voice_status(db, project, channel)
+        remaining = (
+            db.query(DialogueLine)
+            .join(Scene, DialogueLine.scene_id == Scene.id)
+            .join(Episode, Scene.episode_id == Episode.id)
+            .filter(Episode.project_id == project.id, DialogueLine.audio_status != "ready")
+            .count()
+        )
+        set_stage(
+            db,
+            project.id,
+            "VOICE_GENERATION",
+            "completed" if remaining == 0 else "failed",
+            progress=100,
+            message="Every narration line has audio." if remaining == 0 else f"{remaining} line(s) still need audio.",
+            error="" if remaining == 0 else f"{remaining} narration line(s) do not have a valid audio clip.",
+            result={"generated": generated, "failed": len(failures), "remaining": remaining},
+            commit=False,
+        )
+        if remaining == 0:
+            set_stage(db, project.id, "AUDIO_ASSEMBLY", "pending", progress=0, message="Narration audio is ready to assemble.", commit=False)
+        db.commit()
         progress(100, "Voice generation finished")
         return {
             "generated": generated,

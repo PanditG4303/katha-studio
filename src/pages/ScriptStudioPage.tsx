@@ -862,7 +862,7 @@ function CharactersTab({
         </Field>
         {profiles.length === 0 ? (
           <p className="mt-3 text-[11px] leading-relaxed text-muted">
-            No voice profiles exist for this channel yet. Create one in the Voice & Music Lab.
+            No voice profiles exist for this channel yet. Create one in Voice & Music.
           </p>
         ) : null}
       </Modal>
@@ -1299,7 +1299,7 @@ function RegenerateVoiceModal({
           </Field>
           {profile?.provider === "elevenlabs" ? (
             <p className="text-[10.5px] leading-relaxed text-muted">
-              ElevenLabs must be connected in Connections & Settings. Generation uses your account and may consume credits.
+              ElevenLabs must be connected in Settings &gt; Voice Providers. Generation uses your account and may consume credits.
             </p>
           ) : null}
         </div>

@@ -179,7 +179,7 @@ export function CalendarPage() {
     setRetrying(id);
     try {
       await api(`/publishing/uploads/${id}/retry`, { method: "POST" });
-      toast.info("Upload queued again", "Watch the activity in Publishing Manager.");
+      toast.info("Upload queued again", "Watch the activity in Publishing.");
       await calendar.reload(true);
     } catch (error) {
       toast.error("Could not retry", errorMessage(error));
@@ -355,7 +355,7 @@ export function CalendarPage() {
             <p>
               A local plan is not a YouTube schedule. To schedule on YouTube, upload in the{" "}
               <button type="button" onClick={() => navigate("/publishing")} className="font-bold text-ink underline decoration-ink/20 underline-offset-2">
-                Publishing Manager
+                Publishing
               </button>
               . Katha Studio only marks a YouTube schedule after YouTube confirms it. Instagram items stay manual.
             </p>
@@ -554,7 +554,7 @@ export function CalendarPage() {
               ) : null}
               {selectedEvent.platform === "youtube" && selectedEvent.status !== "published" ? (
                 <Button size="sm" variant="ghost" icon={<Send size={11} />} onClick={() => navigate("/publishing")}>
-                  Publishing manager
+                  Publishing
                 </Button>
               ) : null}
             </div>
@@ -652,11 +652,11 @@ function PlanModal({
             platform: "youtube",
             status: "draft",
             scheduled_at: fromLocalInput(when),
-            notes: notes || "Local production plan. Upload and schedule on YouTube from Publishing Manager.",
+            notes: notes || "Local production plan. Upload and schedule on YouTube from Publishing.",
             caption,
           },
         });
-        toast.success("Local plan saved", "This does not schedule anything on YouTube. Upload in Publishing Manager to do that.");
+        toast.success("Local plan saved", "This does not schedule anything on YouTube. Upload in Publishing to do that.");
       }
       await onCreated();
     } catch (error) {
@@ -671,7 +671,7 @@ function PlanModal({
       open={open}
       onClose={onClose}
       title="Plan a publication"
-      description="A local plan keeps the studio organised. Only the YouTube Publishing Manager creates a real YouTube upload or schedule."
+      description="A local plan keeps the studio organised. Only the YouTube tab in Publishing creates a real YouTube upload or schedule."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

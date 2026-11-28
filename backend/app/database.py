@@ -61,6 +61,12 @@ def init_db() -> None:
     run_migrations(engine)
     with SessionLocal() as db:
         seed_defaults(db)
+        # Map every existing channel to a default style workspace on startup.
+        # This is additive: the channel's original animation project and files
+        # stay exactly where they are.
+        from .services.styles import ensure_all_styles
+
+        ensure_all_styles(db)
     backup_database()
     logger.info("Database ready at %s", DB_PATH)
 

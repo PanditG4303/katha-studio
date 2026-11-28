@@ -694,7 +694,7 @@ function VideoDrawer({
               Close
             </Button>
             <Button variant="secondary" icon={<Send size={13} />} onClick={onPublish}>
-              Publishing manager
+              Publishing
             </Button>
             <Button loading={saving} onClick={() => void save()}>
               Save details
@@ -936,7 +936,7 @@ function VideoDrawer({
             <div className="rounded-2xl border border-ink/[0.06] bg-white/50 p-4">
               <p className="text-[12px] font-bold">Instagram</p>
               <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
-                Instagram is a manual workflow. Prepare the caption and file in the Publishing Manager, then post it
+                Instagram is a manual workflow. Prepare the caption and file in Publishing, then post it
                 yourself. Katha Studio never claims an automatic Instagram publish.
               </p>
               <Button className="mt-3" size="sm" variant="secondary" icon={<Image size={12} />} onClick={onPublish}>

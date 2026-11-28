@@ -8,6 +8,10 @@ export interface Channel {
   logo_path: string | null;
   preferred_formats: string[];
   animation_style: string;
+  niche: string;
+  target_audience: string;
+  brand_voice: string;
+  timezone: string;
   narrator_voice: string;
   voice_settings: Record<string, unknown>;
   subtitle_preferences: Record<string, unknown>;
@@ -31,7 +35,224 @@ export interface Channel {
   projects?: ProjectSummary[];
   voice_profiles?: VoiceProfile[];
   reference_styles?: ReferenceStyle[];
+  styles?: ChannelStyle[];
+  connections?: ChannelConnection[];
   workspace_exists?: boolean;
+}
+
+export interface ChannelStyle {
+  id: number;
+  channel_id: number;
+  name: string;
+  slug: string;
+  description: string;
+  status: string;
+  is_default: boolean;
+  workspace_path: string;
+  output_path: string;
+  watch_path: string;
+  legacy_output_path: string;
+  visual_guide: string;
+  character_bible: string;
+  animation_conventions: string;
+  audio_guide: string;
+  agent_instructions: string;
+  references: Array<Record<string, unknown>>;
+  render_settings: Record<string, unknown>;
+  aspect_ratio: string;
+  resolution: string;
+  fps: number;
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChannelConnection {
+  id: number;
+  channel_id: number;
+  platform: "youtube" | "instagram";
+  display_name: string;
+  account_id: number | null;
+  browser_account_id: number | null;
+  remote_account_id: string;
+  account_name: string;
+  account_handle: string;
+  account_status: string;
+  browser_label: string;
+  identity_verified: boolean;
+  verified_at: string | null;
+  is_default: boolean;
+  enabled: boolean;
+  visibility: "private" | "unlisted" | "public";
+  category: string;
+  playlist_id: string;
+  caption_template: string;
+  hashtags: string[];
+  schedule_preferences: Record<string, unknown>;
+  status: string;
+  last_error: string;
+  metadata: Record<string, unknown>;
+  created_at: string | null;
+}
+
+export interface DestinationOptions {
+  youtube_accounts: Array<{
+    id: number;
+    name: string;
+    handle: string;
+    status: string;
+    verified: boolean;
+    assigned: boolean;
+  }>;
+  instagram_profiles: Array<{
+    id: number;
+    name: string;
+    status: string;
+    identity_verified: boolean;
+    assigned: boolean;
+  }>;
+  security_note: string;
+}
+
+export interface ReferenceAnalysis {
+  id: number;
+  channel_id: number;
+  style_id: number | null;
+  project_id: number | null;
+  asset_id: number | null;
+  source_type: string;
+  source_path: string;
+  source_url: string;
+  name: string;
+  status: string;
+  progress: number;
+  provider: string;
+  model: string;
+  metadata: Record<string, unknown>;
+  transcript: string;
+  analysis: Record<string, unknown>;
+  brief: CreativeBrief;
+  completeness: Record<string, unknown>;
+  failed_items: string[];
+  error: string;
+  job_id: number | null;
+  created_at: string;
+  updated_at: string;
+  project?: {
+    id: number;
+    title: string;
+    status: string;
+    brief: CreativeBrief;
+    plan_format: string;
+  } | null;
+}
+
+export interface CreativeBrief {
+  title?: string;
+  logline?: string;
+  audience?: string;
+  tone?: string;
+  visual_direction?: string;
+  audio_direction?: string;
+  must_keep?: string[];
+  must_avoid?: string[];
+  formats?: string[];
+  notes?: string;
+  [key: string]: unknown;
+}
+
+export interface ProductionStage {
+  id: number;
+  project_id: number;
+  stage: string;
+  status: string;
+  progress: number;
+  message: string;
+  error: string;
+  result: Record<string, unknown>;
+  started_at: string | null;
+  completed_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ReviewValidation {
+  ready: boolean;
+  issues: string[];
+  warnings: string[];
+  media: Record<string, unknown>;
+  destinations: Array<{
+    id: number;
+    platform: string;
+    display_name: string;
+    is_default: boolean;
+    enabled: boolean;
+    identity_verified: boolean;
+    visibility: string;
+    status: string;
+    issues: string[];
+  }>;
+  channel_name: string;
+  style_name: string;
+  project_title: string;
+}
+
+export interface ReviewItem {
+  id: number;
+  title: string;
+  description: string;
+  hashtags: string[];
+  tags: string[];
+  channel_id: number | null;
+  channel_name: string;
+  style_id: number | null;
+  style_name: string;
+  project_id: number | null;
+  project_title: string;
+  episode_id: number | null;
+  video_type: string;
+  duration: number;
+  width: number;
+  height: number;
+  aspect_ratio: string;
+  thumbnail_path: string | null;
+  final_video_path: string | null;
+  subtitle_path: string | null;
+  approval_status: string;
+  approved_by: string;
+  approved_at: string | null;
+  review_notes: string;
+  production_status: string;
+  validation: ReviewValidation;
+  publications: Array<{
+    id: number;
+    platform: string;
+    status: string;
+    connection_id: number | null;
+    scheduled_at: string | null;
+    remote_url: string;
+    error: string;
+  }>;
+}
+
+export interface ShortClip {
+  id: number;
+  project_id: number;
+  episode_id: number | null;
+  video_id: number | null;
+  title: string;
+  hook: string;
+  start_time: number;
+  end_time: number;
+  narration: string;
+  subtitles: string;
+  animation_directions: string;
+  thumbnail_time: number;
+  social_metadata: Record<string, unknown>;
+  continuity: string;
+  status: string;
+  output_path: string;
+  error: string;
+  created_at: string;
 }
 
 export interface VoiceProfile {
@@ -164,6 +385,8 @@ export interface ProjectSummary {
   channel_id: number;
   channel_name: string;
   channel_slug: string;
+  style_id: number | null;
+  style_name: string;
   title: string;
   slug: string;
   category: string;
@@ -198,6 +421,11 @@ export interface Project extends ProjectSummary {
   episodes: Episode[];
   characters: Character[];
   videos: Video[];
+  brief?: CreativeBrief;
+  plan_format?: string;
+  long_form_plan?: Record<string, unknown>;
+  reference_analysis_id?: number | null;
+  stages?: ProductionStage[];
 }
 
 export interface Video {
@@ -242,6 +470,13 @@ export interface Video {
   browser_account_id: number | null;
   platform_url: string;
   output_state: string;
+  style_id: number | null;
+  video_type: string;
+  approval_status: string;
+  approved_by: string;
+  approved_at: string | null;
+  review_notes: string;
+  source_short_id: number | null;
   file_size: number;
   is_demo: boolean;
   archived: boolean;
@@ -435,6 +670,26 @@ export interface DashboardData {
   recent_videos: Video[];
   upcoming_publications: Publication[];
   active_jobs: Job[];
+}
+
+export interface ProductionOverview {
+  channel_id: number | null;
+  counts: {
+    projects: number;
+    videos: number;
+    awaiting_approval: number;
+    scheduled: number;
+    published: number;
+    failed: number;
+    active_jobs: number;
+  };
+  awaiting_approval: ReviewItem[];
+  upcoming_publications: Array<Record<string, unknown>>;
+  failures: Array<{ video_id: number; title: string; error: string; status: string }>;
+  stage_failures: ProductionStage[];
+  active_jobs: Job[];
+  projects: ProjectSummary[];
+  stages: ProductionStage[];
 }
 
 export interface CalendarData {

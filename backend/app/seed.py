@@ -27,6 +27,14 @@ def seed_defaults(db: Session) -> None:
             "credential_ref": "openrouter_api_key",
         },
         {
+            "provider": "anthropic",
+            "label": "Anthropic (Claude API)",
+            "enabled": True,
+            "base_url": "https://api.anthropic.com/v1",
+            "models_url": "https://api.anthropic.com/v1/models",
+            "credential_ref": "anthropic_api_key",
+        },
+        {
             "provider": "elevenlabs",
             "label": "ElevenLabs",
             "enabled": True,
@@ -83,3 +91,6 @@ def seed_defaults(db: Session) -> None:
 
     ensure_builtin_skills(db)
     ensure_profiles(db)
+    from .services.styles import ensure_all_styles
+
+    ensure_all_styles(db)

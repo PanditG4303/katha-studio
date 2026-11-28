@@ -36,6 +36,28 @@ class ProviderSettings:
     config: dict
 
 
+ANTHROPIC_VERSION = "2023-06-01"
+
+
+def _provider_headers(provider: ProviderSettings, *, json_body: bool = False) -> dict[str, str]:
+    if provider.provider == "anthropic":
+        headers = {
+            "x-api-key": provider.api_key or "",
+            "anthropic-version": ANTHROPIC_VERSION,
+            "Accept": "application/json",
+        }
+        if json_body:
+            headers["Content-Type"] = "application/json"
+        return headers
+    headers = {"Authorization": f"Bearer {provider.api_key or ''}", "Accept": "application/json"}
+    if json_body:
+        headers["Content-Type"] = "application/json"
+    if provider.provider == "openrouter":
+        headers["HTTP-Referer"] = "https://katha.studio"
+        headers["X-Title"] = "Katha Studio"
+    return headers
+
+
 def get_provider_row(db: Session, name: str) -> Provider:
     row = db.query(Provider).filter(Provider.provider == name).first()
     if not row:
@@ -45,17 +67,35 @@ def get_provider_row(db: Session, name: str) -> Provider:
 
 def resolve_provider(db: Session, name: str | None) -> ProviderSettings:
     if not name:
-        row = db.query(Provider).filter(Provider.provider == "zen", Provider.enabled.is_(True)).first()
+        # Prefer a text provider that is actually connected. A configured
+        # Anthropic or OpenRouter key must not be blocked by an unconnected
+        # default Zen entry.
+        candidates = (
+            db.query(Provider)
+            .filter(
+                Provider.provider.in_(["zen", "openrouter", "anthropic"]),
+                Provider.enabled.is_(True),
+            )
+            .order_by(Provider.id)
+            .all()
+        )
+        row = None
+        for candidate in candidates:
+            if candidate.credential_ref and credentials.get_secret(candidate.credential_ref):
+                row = candidate
+                break
+        if not row and candidates:
+            row = candidates[0]
         if not row:
             row = db.query(Provider).filter(Provider.enabled.is_(True)).first()
     else:
         row = db.query(Provider).filter(Provider.provider == name).first()
     if not row:
-        raise AINotConfigured("Select an AI provider in Connections.")
-    if name in {"zen", "openrouter", "elevenlabs"} or row.credential_ref:
+        raise AINotConfigured("Select an AI provider in Settings > AI Providers.")
+    if name in {"zen", "openrouter", "anthropic", "elevenlabs"} or row.credential_ref:
         key = credentials.get_secret(row.credential_ref) if row.credential_ref else None
         if not key:
-            raise AINotConfigured(f"{row.label} is not connected. Add its API key in Connections & Settings.")
+            raise AINotConfigured(f"{row.label} is not connected. Add its API key in Settings > AI Providers.")
     else:
         key = None
     return ProviderSettings(
@@ -95,7 +135,7 @@ def _extract_models(payload: Any) -> list[dict]:
         models.append(
             {
                 "id": str(model_id),
-                "name": item.get("name") or str(model_id),
+                "name": item.get("display_name") or item.get("name") or str(model_id),
                 "context_length": item.get("context_length") or item.get("context_window"),
                 "pricing": pricing,
                 "free": free,
@@ -111,10 +151,7 @@ def list_models(db: Session, provider_name: str) -> dict:
         raise AINotConfigured(f"Connect {provider.label} before loading its models.")
     if not provider.models_url:
         raise AIError(f"{provider.label} does not expose a model catalogue.")
-    headers = {"Authorization": f"Bearer {provider.api_key}", "Accept": "application/json"}
-    if provider.provider == "openrouter":
-        headers["HTTP-Referer"] = "https://katha.studio"
-        headers["X-Title"] = "Katha Studio"
+    headers = _provider_headers(provider)
     try:
         with httpx.Client(timeout=30, follow_redirects=True) as client:
             response = client.get(provider.models_url, headers=headers)
@@ -204,7 +241,7 @@ def _http_error(label: str, response: httpx.Response) -> str:
         detail = response.text[:300]
     detail = str(detail).strip()
     if response.status_code == 401:
-        return f"{label} rejected the API key. Check the key in Connections."
+        return f"{label} rejected the API key. Check the key in Settings > AI Providers."
     if response.status_code == 402:
         return f"{label} needs available credits for this request. {detail}".strip()
     if response.status_code == 403:
@@ -230,32 +267,61 @@ def chat_completion(
     selected_model = (model or provider.default_model or "").strip()
     if not selected_model:
         raise AINotConfigured(
-            f"Choose a model for {provider.label} in Connections & Settings before generating content."
+            f"Choose a model for {provider.label} in Settings > AI Providers before generating content."
         )
-    url = f"{provider.base_url}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {provider.api_key or ''}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    if provider.provider == "openrouter":
-        headers["HTTP-Referer"] = "https://katha.studio"
-        headers["X-Title"] = "Katha Studio"
-    body: dict[str, Any] = {
-        "model": selected_model,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
-    if json_mode:
-        body["response_format"] = {"type": "json_object"}
+    if provider.provider == "anthropic":
+        url = f"{provider.base_url}/messages"
+        headers = _provider_headers(provider, json_body=True)
+        system_parts: list[str] = []
+        converted: list[dict] = []
+        for message in messages:
+            role = str(message.get("role") or "user")
+            content = message.get("content")
+            if role == "system":
+                text = _text_content(content)
+                if text:
+                    system_parts.append(text)
+                continue
+            converted.append(
+                {
+                    "role": "assistant" if role == "assistant" else "user",
+                    "content": _anthropic_content(content),
+                }
+            )
+        system_text = "\n\n".join(system_parts).strip()
+        if json_mode:
+            system_text = (system_text + "\n\nReturn one valid JSON object and nothing else.").strip()
+        body: dict[str, Any] = {
+            "model": selected_model,
+            "messages": converted,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if system_text:
+            body["system"] = system_text
+    else:
+        url = f"{provider.base_url}/chat/completions"
+        headers = _provider_headers(provider, json_body=True)
+        body = {
+            "model": selected_model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
 
     last_error: Exception | None = None
     for attempt in range(3):
         try:
             with httpx.Client(timeout=300, follow_redirects=True) as client:
                 response = client.post(url, headers=headers, json=body)
-            if response.status_code == 400 and json_mode and "response_format" in response.text.lower():
+            if (
+                response.status_code == 400
+                and json_mode
+                and provider.provider != "anthropic"
+                and "response_format" in response.text.lower()
+            ):
                 body.pop("response_format", None)
                 json_mode = False
                 continue
@@ -268,19 +334,29 @@ def chat_completion(
             if response.status_code >= 400:
                 raise AIError(_http_error(provider.label, response))
             payload = response.json()
-            choices = payload.get("choices") or []
-            if not choices:
-                raise AIError(f"{provider.label} returned no completion. Try another model.")
-            content = choices[0].get("message", {}).get("content") or ""
-            if isinstance(content, list):
-                content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+            if provider.provider == "anthropic":
+                blocks = payload.get("content") or []
+                content = "".join(
+                    block.get("text", "")
+                    for block in blocks
+                    if isinstance(block, dict) and block.get("type") == "text"
+                )
+                usage = payload.get("usage") or {}
+            else:
+                choices = payload.get("choices") or []
+                if not choices:
+                    raise AIError(f"{provider.label} returned no completion. Try another model.")
+                content = choices[0].get("message", {}).get("content") or ""
+                if isinstance(content, list):
+                    content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+                usage = payload.get("usage") or {}
             if not content.strip():
                 raise AIError(f"{provider.label} returned an empty response. Try another model or retry.")
             return {
                 "content": content,
                 "model": payload.get("model") or selected_model,
                 "provider": provider.provider,
-                "usage": payload.get("usage") or {},
+                "usage": usage,
             }
         except httpx.TimeoutException as exc:
             last_error = AIError(f"{provider.label} timed out. The model may be busy; retry the job.")
@@ -291,6 +367,53 @@ def chat_completion(
         if attempt < 2:
             time.sleep(1 + attempt * 2)
     raise last_error or AIError("The AI request failed.")
+
+
+def _text_content(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+    return str(content or "")
+
+
+def _anthropic_content(content: Any) -> str | list[dict]:
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return str(content or "")
+    blocks: list[dict] = []
+    for part in content:
+        if not isinstance(part, dict):
+            continue
+        if part.get("type") == "text":
+            blocks.append({"type": "text", "text": part.get("text", "")})
+            continue
+        if part.get("type") != "image_url":
+            continue
+        image = part.get("image_url") or {}
+        url = image.get("url") if isinstance(image, dict) else ""
+        if not url:
+            continue
+        match = re.match(r"^data:(image/[a-zA-Z0-9.+-]+);base64,(.+)$", url, re.DOTALL)
+        if match:
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": match.group(1),
+                        "data": match.group(2),
+                    },
+                }
+            )
+        elif url.startswith("http://") or url.startswith("https://"):
+            blocks.append({"type": "image", "source": {"type": "url", "url": url}})
+    return blocks
 
 
 def parse_json_response(content: str) -> dict[str, Any]:

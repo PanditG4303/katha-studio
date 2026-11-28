@@ -42,6 +42,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     else localStorage.removeItem("katha:channel");
   }, []);
 
+  // Keep the saved selection honest when a channel is removed or the database is new.
+  useEffect(() => {
+    if (selectedChannelId) localStorage.setItem("katha:channel", String(selectedChannelId));
+    else localStorage.removeItem("katha:channel");
+  }, [selectedChannelId]);
+
   const refreshChannels = useCallback(async () => {
     try {
       const data = await api<{ channels: Channel[] }>("/channels");
