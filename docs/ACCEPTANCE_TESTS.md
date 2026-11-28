@@ -24,6 +24,8 @@ This document records what was verified automatically, what was verified locally
 | Electron types | `npx tsc -p electron/tsconfig.json --noEmit` | Passed |
 | Production build | `npm run build` | Passed; Vite built 2017 modules (chunk-size warning only) |
 | End-to-end | `npm run test:e2e` | **6 passed** |
+| Packaged backend | `release\win-unpacked\resources\backend\katha-backend\katha-backend.exe` on temporary data folders | Started on `127.0.0.1:8877`, created schema 3, `integrity_check=ok` |
+| Installer | `npm run dist` | `release\Katha Studio Setup 1.0.0.exe` built (unsigned, 196.8 MB) |
 
 The E2E suite uses `.testdata\e2e` and never touches the real library. It builds the renderer first because Electron loads `dist/index.html`.
 
