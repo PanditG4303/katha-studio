@@ -8,16 +8,27 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Channel, ChannelConnection, ChannelStyle, Project, ReferenceStyle, VoiceProfile
+from ..models import (
+    Channel,
+    ChannelConnection,
+    ChannelPlaybook,
+    ChannelStyle,
+    ContentTemplate,
+    Project,
+    ReferenceStyle,
+    VoiceProfile,
+)
 from ..schemas import ChannelCreate, ChannelUpdate, ConnectionCreate, ConnectionUpdate, StyleCreate, StyleUpdate
 from ..serializers import (
     channel_dict,
+    channel_playbook_dict,
     channel_style_dict,
+    content_template_dict,
     project_summary,
     reference_style_dict,
     voice_profile_dict,
 )
-from ..services import connections, styles
+from ..services import channel_playbook, connections, styles
 from ..services.tts import windows_voices
 from ..services.workspace import get_storage_roots, initialize_channel_workspace, unique_channel_slug
 from ..utils import safe_filename
@@ -60,6 +71,13 @@ def create_channel(payload: ChannelCreate, db: Session = Depends(get_db)):
         target_audience=payload.target_audience,
         brand_voice=payload.brand_voice,
         timezone=payload.timezone,
+        main_topic=payload.main_topic,
+        region=payload.region,
+        content_purpose=payload.content_purpose,
+        content_formats=payload.content_formats,
+        image_preferences=payload.image_preferences,
+        publishing_defaults=payload.publishing_defaults,
+        onboarding_status=payload.onboarding_status,
         is_demo=payload.is_demo,
         output_folder=payload.output_folder,
         watch_folder=payload.watch_folder,
@@ -140,6 +158,21 @@ def get_channel(channel_id: int, db: Session = Depends(get_db)):
     data["workspace_exists"] = bool(
         channel.animation_project_path and Path(channel.animation_project_path).exists()
     )
+    playbook = channel_playbook.active_playbook(db, channel)
+    data["playbook"] = channel_playbook_dict(playbook) if playbook else None
+    data["templates"] = [
+        content_template_dict(template)
+        for template in db.query(ContentTemplate)
+        .filter(ContentTemplate.channel_id == channel.id, ContentTemplate.active.is_(True))
+        .order_by(ContentTemplate.format_key)
+        .all()
+    ]
+    data["onboarding"] = {
+        "status": channel.onboarding_status,
+        "playbook_version": channel.playbook_version,
+        "has_playbook": bool(playbook),
+        "template_count": len(data["templates"]),
+    }
     return data
 
 

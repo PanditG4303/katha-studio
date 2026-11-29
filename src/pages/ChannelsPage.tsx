@@ -3,30 +3,51 @@ import { useSearchParams } from "react-router-dom";
 import {
   Archive,
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
   Folder,
   FolderOpen,
+  Globe,
   Image,
   Languages,
   Layers,
+  Link2,
+  ListChecks,
+  Loader2,
   Mic2,
   Pencil,
   Plus,
   Radio,
   RefreshCw,
+  Rocket,
   Send,
   ShieldCheck,
   Sparkles,
+  Upload,
   Wand2,
   ExternalLink,
 } from "lucide-react";
-import { api, bridge } from "@/lib/api";
+import { api, bridge, uploadFiles } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import { useAppStore } from "@/store/AppStore";
-import type { Channel, ChannelConnection, ChannelStyle, DestinationOptions } from "@/lib/types";
+import type {
+  Channel,
+  ChannelConnection,
+  ChannelPlaybook,
+  ChannelReference,
+  ChannelStyle,
+  ContentTemplate,
+  DestinationOptions,
+  OnboardingState,
+  ProductionDefaults,
+} from "@/lib/types";
 import { cn, errorMessage, formatDate, statusLabel } from "@/lib/utils";
 import { PageHeader } from "@/components/AppShell";
+import { ChannelPlaybookPanel, ChannelWizard } from "@/components/ChannelOnboarding";
 import {
   Badge,
   Button,
@@ -83,9 +104,8 @@ export function ChannelsPage() {
   const { channels, loadingChannels, refreshChannels, setSelectedChannelId } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState<ChannelForm>(emptyForm);
-  const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<Channel | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"overview" | "workspace" | "styles" | "connections" | "voice" | "references" | "playbook">("overview");
 
   const selectedId = searchParams.get("channel");
 
@@ -98,40 +118,13 @@ export function ChannelsPage() {
   const openChannel = (channel: Channel) => {
     setSelected(channel);
     setSelectedChannelId(channel.id);
+    setDrawerTab("overview");
     setSearchParams({ channel: String(channel.id) });
   };
 
   const closeChannel = () => {
     setSelected(null);
     setSearchParams({});
-  };
-
-  const createChannel = async () => {
-    if (!form.name.trim()) {
-      toast.error("Name your channel", "A channel needs a name before it can hold stories.");
-      return;
-    }
-    setSaving(true);
-    try {
-      const payload = {
-        ...form,
-        logo_path: form.logo_path || null,
-        output_folder: form.output_folder || null,
-        watch_folder: form.watch_folder || null,
-      };
-      const created = await api<Channel>("/channels", { method: "POST", json: payload });
-      await refreshChannels();
-      setSelectedChannelId(created.id);
-      setCreateOpen(false);
-      setForm(emptyForm);
-      toast.success("Channel created", "A permanent animation workspace was prepared on disk.");
-      setSelected(created);
-      setSearchParams({ channel: String(created.id) });
-    } catch (error) {
-      toast.error("Could not create the channel", errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
   };
 
   return (
@@ -187,17 +180,33 @@ export function ChannelsPage() {
         </div>
       )}
 
-      <CreateChannelModal
+      <ChannelWizard
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        form={form}
-        setForm={setForm}
-        saving={saving}
-        onSubmit={createChannel}
+        onChannelCreated={async (created) => {
+          await refreshChannels();
+          setSelectedChannelId(created.id);
+        }}
+        onFinished={async (created) => {
+          await refreshChannels();
+          setSelectedChannelId(created.id);
+          setSelected(created);
+          setDrawerTab("playbook");
+          setSearchParams({ channel: String(created.id) });
+        }}
+        onManageConnections={async (created) => {
+          await refreshChannels();
+          setSelectedChannelId(created.id);
+          setSelected(created);
+          setDrawerTab("connections");
+          setSearchParams({ channel: String(created.id) });
+          setCreateOpen(false);
+        }}
       />
 
       <ChannelDrawer
         channel={selected}
+        initialTab={drawerTab}
         onClose={closeChannel}
         onChanged={async () => {
           await refreshChannels();
@@ -481,24 +490,26 @@ function FolderField({
 
 function ChannelDrawer({
   channel,
+  initialTab = "overview",
   onClose,
   onChanged,
 }: {
   channel: Channel | null;
+  initialTab?: "overview" | "workspace" | "styles" | "connections" | "voice" | "references" | "playbook";
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
   const toast = useToast();
   const { dataVersion } = useAppStore();
-  const [tab, setTab] = useState<"overview" | "workspace" | "styles" | "connections" | "voice" | "references">("overview");
+  const [tab, setTab] = useState<"overview" | "workspace" | "styles" | "connections" | "voice" | "references" | "playbook">(initialTab);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [edit, setEdit] = useState<Partial<ChannelForm>>({});
 
   useEffect(() => {
-    setTab("overview");
+    setTab(initialTab);
     setEdit({});
-  }, [channel?.id]);
+  }, [channel?.id, initialTab]);
 
   const detail = useFetch<Channel>(
     () => api(`/channels/${channel?.id}`),
@@ -593,6 +604,7 @@ function ChannelDrawer({
             { id: "overview", label: "Overview" },
             { id: "workspace", label: "Workspace" },
             { id: "styles", label: "Styles", count: data?.styles?.length },
+            { id: "playbook", label: "Playbook" },
             { id: "connections", label: "Connections", count: data?.connections?.length },
             { id: "voice", label: "Voices", count: channel.voice_profiles?.length },
             { id: "references", label: "References", count: channel.reference_styles?.length },
@@ -776,6 +788,16 @@ function ChannelDrawer({
       {tab === "styles" ? (
         <StylesPanel
           channel={data}
+          onChanged={async () => {
+            await detail.reload(true);
+            await onChanged();
+          }}
+        />
+      ) : null}
+
+      {tab === "playbook" ? (
+        <ChannelPlaybookPanel
+          channel={data || channel}
           onChanged={async () => {
             await detail.reload(true);
             await onChanged();

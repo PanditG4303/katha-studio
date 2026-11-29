@@ -34,6 +34,7 @@ export function ReviewQueue({ videoId, onChanged }: { videoId?: number | null; o
   const [notes, setNotes] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
   const [destinations, setDestinations] = useState<number[]>([]);
+  const [confirmMusicRights, setConfirmMusicRights] = useState(false);
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
 
@@ -65,6 +66,7 @@ export function ReviewQueue({ videoId, onChanged }: { videoId?: number | null; o
       .filter((destination) => destination.enabled && destination.identity_verified)
       .map((destination) => destination.id);
     setDestinations(defaultDestinations);
+    setConfirmMusicRights(false);
   }, [selected?.id]);
 
   const refresh = async () => {
@@ -118,6 +120,7 @@ export function ReviewQueue({ videoId, onChanged }: { videoId?: number | null; o
           destinations,
           scheduled_at: fromLocalInput(scheduledAt),
           confirm: true,
+          confirm_music_rights: confirmMusicRights,
         },
       });
       toast.success("Review recorded", result.message || "The decision was saved.");
@@ -154,6 +157,12 @@ export function ReviewQueue({ videoId, onChanged }: { videoId?: number | null; o
       setBusy(false);
     }
   };
+
+  const musicNeedsReview = Boolean(
+    selected?.validation.destinations.some(
+      (destination) => destinations.includes(destination.id) && destination.music?.status === "needs_review",
+    ),
+  );
 
   return (
     <div className="grid gap-4 xl:grid-cols-[330px_1fr]">
@@ -356,12 +365,43 @@ export function ReviewQueue({ videoId, onChanged }: { videoId?: number | null; o
                               {destination.visibility} · {statusLabel(destination.status)}
                             </span>
                           )}
+                          {destination.music ? (
+                            <span className="mt-1.5 block rounded-lg bg-lavender/25 px-2 py-1.5 text-[9.5px] leading-relaxed text-[#71618c]">
+                              <strong>{destination.music.title || "Native selection"}</strong>
+                              {destination.music.artist ? ` · ${destination.music.artist}` : ""}
+                              <br />
+                              {destination.music.method === "native"
+                                ? destination.music.handoff?.title || "Finish music selection inside the official app."
+                                : `Music: ${destination.music.status.replace(/_/g, " ")}`}
+                              {destination.music.status === "needs_review"
+                                ? " · licence needs verification"
+                                : ""}
+                            </span>
+                          ) : (
+                            <span className="mt-1.5 block text-[9.5px] text-muted/70">
+                              No destination-specific music choice.
+                            </span>
+                          )}
                         </span>
                       </label>
                     );
                   })
                 )}
               </div>
+              {musicNeedsReview ? (
+                <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-xl bg-peach/35 px-3 py-2 text-[10px] leading-relaxed text-[#8a5f48]">
+                  <input
+                    type="checkbox"
+                    checked={confirmMusicRights}
+                    onChange={(event) => setConfirmMusicRights(event.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    I verified the music licence for the selected destination(s). Approval is blocked until this is
+                    confirmed.
+                  </span>
+                </label>
+              ) : null}
             </Card>
           </div>
 

@@ -71,13 +71,13 @@ backend/app/
   logging_config.py  rotating file logs and secret redaction
   routers/           channels, content, projects, voice, videos,
                      publishing, media, system, agents, skills, mcp, browser,
-                     production, references
-  services/          AI, ideation, scripts, TTS, music, packages,
-                     video import, YouTube, Claude/agents, skills, MCP,
-                     browser manager, browser publishing, jobs, demo,
-                     credentials, ffmpeg, references, workspace, styles,
-                     connections, reference analysis, production, review,
-                     scheduling
+                     production, references, music, onboarding
+  services/          AI, ideation, scripts, TTS, music, music providers,
+                     channel playbook, packages, video import, YouTube,
+                     Claude/agents, skills, MCP, browser manager,
+                     browser publishing, jobs, demo, credentials, ffmpeg,
+                     references, workspace, styles, connections, reference
+                     analysis, production, review, scheduling
   resources/         sapi_tts.ps1
 ```
 
@@ -91,6 +91,8 @@ backend/app/
 | `production` | `/api/production` | Channel overview, stage state, project workspace, planning, script generation, engines, render, shorts, schedule preview, review queue and approval |
 | `references` | `/api/references` | Real reference analysis, source inspection, brief editing, retry and save |
 | `voice` | `/api` | Voice providers, profiles, ElevenLabs catalogues, generation, music |
+| `music` | `/api/music` | Provider catalogue and tabs, discover, favourites, recents, destination selections, native handoffs, local/original audio, FFmpeg preview and mix |
+| `onboarding` | `/api/channels` | Identity extraction, onboarding state, references, playbook files, templates, production defaults, preview and finalize |
 | `videos` | `/api` | Video list/detail, import, rescan, metadata, archive, dashboard, imports history |
 | `publishing` | `/api` | YouTube status/client/OAuth/accounts/uploads, publications, Instagram, calendar |
 | `media` | `/api/media` | Video, thumbnail, voice, music, logo, subtitle and reference streaming |
@@ -104,8 +106,15 @@ backend/app/
 
 | Model | Purpose |
 | --- | --- |
-| `Channel` | Channel identity, accent, language, workspace paths, style direction, niche, audience, timezone, archive state |
+| `Channel` | Channel identity, accent, language, workspace paths, style direction, niche, audience, timezone, archive state, main topic, region, purpose, formats, image preferences, publishing defaults and onboarding state |
 | `ChannelStyle` | Permanent content style: guides, character bible, conventions, audio guide, references, render settings, workspace/output/watch paths, default flag |
+| `ChannelPlaybook` | Versioned playbook data, nine-file workspace path, source, limitations and applied scope |
+| `ContentTemplate` | Per-format editable template, version, active flag and structured data |
+| `ChannelReference` | Onboarding URL/file/text/note with analysis status and error |
+| `MusicProviderSetting` | Music provider availability and non-secret configuration state |
+| `MusicTrack` | Cached provider metadata and licence flags only; catalogue audio is never stored unless the provider permits download |
+| `MusicSelection` | Destination-scoped track, segment, volume, fades, ducking, rights, method and native handoff |
+| `MusicFavorite` | Local favourite marker across providers |
 | `ChannelConnection` | Explicit YouTube or Instagram destination assigned to one Katha channel, verified identity, default, visibility, category, caption template, schedule preferences |
 | `ReferenceAnalysis` | Real source inspection, FFprobe metadata, extracted frames/audio, transcript, vision/text analysis, completeness, failed items, editable brief, project link |
 | `ProductionStage` | One persistent stage for a project/episode/video: status, progress, message, error, attempts, result, start/finish timestamps |
@@ -137,7 +146,7 @@ backend/app/
 | `Provider` | Provider configuration, status, default model, credential reference |
 | `AppSetting` | Studio name, week start, storage roots, watcher flag |
 
-SQLite uses WAL mode, foreign keys, a 30-second busy timeout and `synchronous=NORMAL`. Sessions are short-lived. The schema is created by SQLAlchemy metadata and upgraded through `MIGRATIONS` keyed by `PRAGMA user_version`. Migration 1 is the baseline; migration 2 adds the animation-agent, skill, MCP, browser and output-state tables/columns; migration 3 adds styles, connections, reference analyses, production stages, shorts and review decisions plus additive ownership/approval columns. Future changes append entries rather than editing old ones.
+SQLite uses WAL mode, foreign keys, a 30-second busy timeout and `synchronous=NORMAL`. Sessions are short-lived. The schema is created by SQLAlchemy metadata and upgraded through `MIGRATIONS` keyed by `PRAGMA user_version`. Migration 1 is the baseline; migration 2 adds the animation-agent, skill, MCP, browser and output-state tables/columns; migration 3 adds styles, connections, reference analyses, production stages, shorts and review decisions plus additive ownership/approval columns; migration 4 adds channel playbooks, content templates, channel references, music provider settings, cached provider tracks, destination-scoped music selections and favourites, plus channel/project/video/publication music fields. Future changes append entries rather than editing old ones.
 
 On startup `init_db()` calls `ensure_all_styles()`. Every existing channel is mapped to a default `ChannelStyle` before any page requests it. The default style points at the channel's existing `ANIMATION_PROJECT`; historical projects, videos and voice profiles are assigned to it by update, never recreated. New styles get their own workspace under `Channels/<channel-slug>/styles/<style-slug>` and output under `Outputs/<channel-slug>/<style-slug>`.
 
@@ -459,10 +468,10 @@ Unsigned builds trigger Windows SmartScreen. No certificate is configured in thi
 | Backend integration | `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` | Real SQLite, files, FFprobe, SAPI, API contracts, scheduling, approval gating, stage preservation and shorts planning |
 | Type safety | `npx tsc --noEmit` and `npx tsc -p electron/tsconfig.json --noEmit` | Renderer and Electron compile under strict TypeScript |
 | Production renderer | `npm run build` | Vite build succeeds and assets resolve |
-| End-to-end | `npm run test:e2e` | Electron launch, channel with two styles, reference-first Create with demo mode, Production tabs, Settings tabs, style-scoped `READY` import, review queue, Instagram manual preparation, calendar and clean console |
+| End-to-end | `npm run test:e2e` | Electron launch, seven-step channel onboarding with nine playbook files and templates, second style, honest music sources and Instagram handoff, original-audio mix controls, reference-first Create with demo mode, Production tabs, Settings tabs, style-scoped `READY` import, review queue, Instagram manual preparation, calendar and clean console |
 | Packaged launch | manual/Playwright against `release\win-unpacked` | Bundled backend, media tools, `tzdata` and asar paths work |
 
-The E2E suite uses `.testdata\e2e` and never touches the real library. It builds the renderer first because Electron loads `dist/index.html`. The last run passed 6/6 tests; the backend suite passed 33 tests.
+The E2E suite uses `.testdata\e2e` and never touches the real library. It builds the renderer first because Electron loads `dist/index.html`. The last run passed 8/8 tests; the backend suite passed 39 tests.
 
 ---
 

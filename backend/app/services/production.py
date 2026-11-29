@@ -21,6 +21,7 @@ from ..models import (
     ChannelStyle,
     DialogueLine,
     Episode,
+    MusicSelection,
     ProductionStage,
     Project,
     Scene,
@@ -28,7 +29,7 @@ from ..models import (
     Video,
 )
 from ..utils import safe_filename, slugify, write_json
-from . import ai
+from . import ai, channel_playbook, music_providers
 from .ffmpeg import MediaToolError, generate_thumbnail, probe, run_ffmpeg, validate_video
 from .script_generation import _save_episode
 from .video_import import import_video
@@ -226,9 +227,17 @@ def _ai_plan(
         "Shorts must be narrative-complete standalone stories with a hook, context, payoff and a clean ending. "
         "Never copy protected characters, artwork, music or exact scenes. Return JSON only."
     )
+    try:
+        defaults = channel_playbook.production_defaults(
+            db, channel, project.content_format or None, project
+        )
+    except Exception as exc:
+        logger.warning("Channel playbook defaults unavailable for project %s: %s", project.id, exc)
+        defaults = {}
     user = (
         f"CHANNEL\n{json.dumps({'name': channel.name, 'niche': channel.niche, 'audience': channel.target_audience, 'language': channel.language, 'brand_voice': channel.brand_voice}, ensure_ascii=False)}\n\n"
         f"STYLE\n{json.dumps({'name': style.name if style else '', 'visual_guide': style.visual_guide if style else '', 'character_bible': (style.character_bible if style else '')[:4000], 'aspect_ratio': style.aspect_ratio if style else project.aspect_ratio}, ensure_ascii=False)}\n\n"
+        f"CHANNEL PLAYBOOK AND DEFAULTS\n{json.dumps({'format': defaults.get('format'), 'playbook': defaults.get('playbook'), 'image': defaults.get('image'), 'music': defaults.get('music'), 'publishing': defaults.get('publishing'), 'overrides': defaults.get('overrides')}, ensure_ascii=False)[:14000]}\n\n"
         f"BRIEF\n{json.dumps(project.brief or {}, ensure_ascii=False)[:12000]}\n\n"
         f"REQUESTED FORMAT\n{plan_format}\n\nNUMBER OF SHORTS\n{shorts_count}\n\n"
         "Return JSON with keys: title, logline, format, long_form {parts, estimated_duration_seconds, narration_strategy, continuity}, "
@@ -590,6 +599,22 @@ def _script_blueprint(db, project, channel, style, provider, model, progress, ch
         "brief": project.brief or {},
     }
     channel_data = _channel_data(channel)
+    try:
+        defaults = channel_playbook.production_defaults(
+            db, channel, project.content_format or None, project
+        )
+    except Exception as exc:
+        logger.warning("Channel playbook defaults unavailable for project %s: %s", project.id, exc)
+        defaults = {}
+    channel_data = {
+        **channel_data,
+        "playbook": defaults.get("playbook"),
+        "format": defaults.get("format"),
+        "image": defaults.get("image"),
+        "music": defaults.get("music"),
+        "publishing": defaults.get("publishing"),
+    }
+    request["defaults"] = defaults
     source_text = json.dumps(project.brief or {}, ensure_ascii=False)
     system, user = blueprint_prompt(idea_data, request, channel_data, source_text)
     check_cancel()
@@ -890,6 +915,7 @@ def _render_episode(
         _run_remotion(style, project, episode, target, progress, check_cancel)
     else:
         _render_storyboard(db, project, style, episode, timeline, target, progress, check_cancel)
+    _apply_project_music(db, project, target)
     check_cancel()
     set_stage(db, project.id, "VIDEO_RENDERING", "completed", progress=100, message="Render finished. Validating the file.", episode_id=episode.id)
     set_stage(db, project.id, "VIDEO_VALIDATION", "running", progress=20, message="Checking the rendered file with FFprobe.", episode_id=episode.id)
@@ -913,6 +939,33 @@ def _render_episode(
         "engine": engine,
         "subtitle_path": str(subtitle_target),
     }
+
+
+def _apply_project_music(db: Session, project: Project, target: Path) -> None:
+    """Embed the local-destination music choice, if one exists.
+
+    A music failure must never discard a valid render. The selection records the
+    failure and the video continues to review without music.
+    """
+    selection = (
+        db.query(MusicSelection)
+        .filter(
+            MusicSelection.project_id == project.id,
+            MusicSelection.destination == "local",
+            MusicSelection.method == "embed",
+            MusicSelection.status.in_(["ready", "needs_local_audio"]),
+        )
+        .order_by(MusicSelection.created_at.desc())
+        .first()
+    )
+    if not selection or not selection.audio_asset_id:
+        return
+    if (selection.metadata_json or {}).get("embedded_in") == str(target):
+        return
+    try:
+        music_providers.apply_selection_to_video(db, selection, target)
+    except Exception as exc:
+        logger.warning("Music embedding failed for project %s: %s", project.id, exc)
 
 
 def _attach_video(db, project, channel, style, episode, target: Path, subtitle: Path, info: dict, video_type: str) -> Video:

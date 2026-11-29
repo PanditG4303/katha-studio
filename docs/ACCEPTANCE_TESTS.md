@@ -2,16 +2,15 @@
 
 This document records what was verified automatically, what was verified locally without external credentials, and what still requires your authentication. A test is never marked passed on faith.
 
-- Date: 2026-11-28
+- Date: 2026-11-29
 - App version: 1.0.0
-- Database schema: version 3 (additive)
-- Branch: `workflow-upgrade`
-- Baseline commit: `11b155d`
-- Last pre-upgrade commit: `295d47d`
-- Rollback tag: `checkpoint-before-workflow-upgrade-20261128-004548`
-- Pre-upgrade backup: `C:\Users\LENOVO\AppData\Local\Temp\opencode\katha-pre-workflow-20261128-004548.zip`
-- Earlier database backup: `C:\Users\LENOVO\AppData\Local\Temp\opencode\katha-db-before-migration-20261122-172547.db`
-- Migration test copy: `C:\Users\LENOVO\AppData\Local\Temp\opencode\katha-migration-test.db`
+- Database schema: version 4 (additive)
+- Branch: `music-onboarding`
+- Baseline commit: `7918417`
+- Rollback tag: `checkpoint-before-music-onboarding-20261128-210103`
+- Pre-feature backup: `C:\Users\LENOVO\AppData\Local\Temp\opencode\katha-pre-music-20261128-210103.zip`
+- Earlier migration report: [MIGRATION_V3.md](MIGRATION_V3.md)
+- Schema 4 report: [MIGRATION_V4.md](MIGRATION_V4.md)
 
 ---
 
@@ -19,24 +18,26 @@ This document records what was verified automatically, what was verified locally
 
 | Area | Command | Result |
 | --- | --- | --- |
-| Backend integration | `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` | **33 passed**, 3 warnings |
+| Backend integration | `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` | **39 passed**, 3 warnings |
 | Renderer types | `npx tsc --noEmit` | Passed |
 | Electron types | `npx tsc -p electron/tsconfig.json --noEmit` | Passed |
-| Production build | `npm run build` | Passed; Vite built 2017 modules (chunk-size warning only) |
-| End-to-end | `npm run test:e2e` | **6 passed** |
-| Packaged backend | `release\win-unpacked\resources\backend\katha-backend\katha-backend.exe` on temporary data folders | Started on `127.0.0.1:8877`, created schema 3, `integrity_check=ok` |
-| Installer | `npm run dist` | `release\Katha Studio Setup 1.0.0.exe` built (unsigned, 196.8 MB) |
+| Production build | `npm run build` | Passed; Vite built 2019 modules (chunk-size warning only) |
+| End-to-end | `npm run test:e2e` | **8 passed** |
+| Packaged backend | `release\win-unpacked\resources\backend\katha-backend\katha-backend.exe` on temporary data folders | Started on `127.0.0.1:8877`; `/api/health` returned ok; database reached `user_version=4`, `integrity_check=ok`, 7 new music/playbook tables and 5 seeded music providers |
+| Installer | `npm run dist` | `release\Katha Studio Setup 1.0.0.exe` rebuilt (unsigned, 196.9 MB) |
 
 The E2E suite uses `.testdata\e2e` and never touches the real library. It builds the renderer first because Electron loads `dist/index.html`.
 
 ### E2E coverage
 
-1. Creates a channel with a default style and a second independent style.
-2. Analyses a reference note and writes a demo script from the brief.
-3. Opens every primary studio section and the advanced controls in Settings.
-4. Imports a validated film from the style output folder.
-5. Shows the imported film in the review queue and prepares an Instagram reminder.
-6. Renders Settings diagnostics and keeps the console clean.
+1. Creates a channel through the seven-step onboarding wizard, writes nine playbook files, generates format templates, finishes onboarding and adds a second independent style.
+2. Shows the honest online music sources and saves an Instagram native handoff without substituting a track.
+3. Analyses a reference note and writes a demo script from the brief.
+4. Opens every primary studio section and the advanced controls in Settings.
+5. Imports a validated film from the style output folder.
+6. Reuses audio from a rendered video and opens the real segment/volume/fade/ducking controls.
+7. Shows the imported film in the review queue and prepares an Instagram reminder.
+8. Renders Settings diagnostics and keeps the console clean.
 
 ---
 
@@ -57,7 +58,25 @@ The E2E suite uses `.testdata\e2e` and never touches the real library. It builds
 | 11 | Real YouTube schedule confirmation | **Awaiting authentication** | Scheduling engine and approval gate tested; remote confirmation needs a real upload |
 | 12 | Verified Instagram genuine result | **Awaiting authentication** | Manual preparation tested in E2E; guided browser needs a signed-in profile |
 | 13 | Restart recovery without duplicates | **Passed** | `test_restart_marks_interrupted_upload_failed_without_creating_another` |
-| 14 | Full regression suite | **Passed** | 33 backend, 6 E2E, both typechecks and production build |
+| 14 | Full regression suite | **Passed** | 39 backend, 8 E2E, both typechecks and production build |
+
+### Music and channel-onboarding acceptance tests
+
+| # | Acceptance test | Status | Evidence |
+| --- | --- | --- | --- |
+| M1 | Official music APIs only; no scraping or fake trends | **Passed** | `test_music_provider_catalog_and_native_tabs_are_honest`; Openverse and Jamendo adapters; native-only providers expose guidance |
+| M2 | Music tabs reflect genuine availability | **Passed** | Provider/tab test and E2E tab check; Trending appears only when a provider exposes real popularity |
+| M3 | Instagram never silently substitutes another track | **Passed** | Native handoff test and E2E `Finish music selection inside Instagram` |
+| M4 | Destination-specific music and replacement guard | **Passed** | `test_native_handoff_destination_isolation_and_replacement_guard`; publication records `music_selection_id`, method, status and note |
+| M5 | Favourites and recent selections | **Passed** | `test_favourites_and_recent_are_real_local_records` |
+| M6 | Original audio from narration and existing video | **Passed** | `test_original_audio_from_narration_and_existing_video`; E2E `Audio from e2e finished film` |
+| M7 | Segment, volume, fades and voiceover ducking | **Passed locally** | FFmpeg mix/preview test with real audio; E2E opens the real controls |
+| M8 | Seven-step channel onboarding | **Passed** | E2E wizard: identity extraction, formats, references, playbook, templates, connections, preview and finish |
+| M9 | Nine real editable playbook files | **Passed** | Onboarding test verifies all nine files and their content |
+| M10 | Scoped playbook edits do not rewrite existing work | **Passed** | Scoped PATCH test; existing project hook and overrides remain unchanged |
+| M11 | Templates, production defaults and finalize | **Passed** | Template generation/versioning, defaults, finalize and preview tests |
+| M12 | Review blocks unverified music rights | **Passed** | Licence gate test; approval records native and embedded destination music |
+| M13 | Instagram/YouTube native catalogue attachment | **Awaiting platform API** | No official Instagram Audio API or YouTube Data API music attachment; Katha prepares handoffs instead |
 
 ---
 
@@ -128,6 +147,32 @@ Migration was tested on a copy of the real database before the app was allowed t
 - Explicit reviewer times override preferred windows but still reject past times, duplicates and too-tight spacing.
 - Interrupted queued/running jobs are marked failed at the next startup. They are not automatically re-run, so an interrupted upload cannot be duplicated. Verified by the restart test.
 - YouTube confirmation is only recorded after the real API response; this remote step needs your account.
+
+### 3.8 Music discovery, rights and mixing
+
+- **Openverse** is a real, credential-free source with open licences. **Jamendo** uses its official API and a client ID stored in Windows Credential Manager. Neither is scraped.
+- Instagram, YouTube Audio Library, YouTube Shorts music and Meta Sound Collection are exposed as **native/manual** integrations. Katha stores a reminder and handoff; it never downloads or invents those catalogue tracks.
+- Only providers that explicitly allow download are materialised into the local library, with licence and attribution metadata. A provider that does not allow download remains a preview or native handoff.
+- Music selections are keyed by destination (`local`, `youtube`, `instagram`). Creating a second selection for the same video requires an explicit replacement confirmation, and no destination inherits another destination's track.
+- Original audio resolves real narration (`line:<id>`) and the audio already inside a rendered video (`video:<id>`). The latter is probed with FFprobe and mixed with real FFmpeg, including segment, volume, fades and voiceover ducking.
+- Review validation shows destination music state. A `needs_review` licence blocks approval until the reviewer explicitly confirms music rights; a native handoff is recorded as `native_selection_required`.
+- E2E verifies the Instagram handoff and the original-audio mix controls. Live provider searches and real platform attachment remain account/network dependent.
+
+### 3.9 Channel onboarding and playbook
+
+- The seven-step wizard is: identity, formats, references, playbook, templates, optional connections and preview/create. Natural language is extracted into editable settings; local extraction is used when no AI provider is configured.
+- Nine real files are written to the channel workspace: `CHANNEL_PROFILE.json`, `CONTENT_STYLE_GUIDE.md`, `VISUAL_STYLE_GUIDE.md`, `AUDIO_STYLE_GUIDE.md`, `CONTENT_FORMATS.json`, `REFERENCE_ANALYSIS.md`, `BRAND_GUIDELINES.md`, `PROMPT_TEMPLATES.md` and `PUBLISHING_DEFAULTS.json`.
+- Each selected format receives a meaningful editable template with its pipeline, duration, scene count, beats, voice/music defaults and checklist. Regeneration creates a new active version and supersedes the old one without deleting it.
+- Playbook edits require an explicit scope (`new_only`, `selected` or `all_future`) and confirmation. Existing scripts, assets and renders are never silently rewritten; selected projects only record the playbook link and override metadata.
+- Production defaults load the channel profile, formats, style, references, voice, music, image and publishing settings. Per-production overrides are stored on the project and do not mutate the channel playbook.
+- E2E completes the full wizard, checks the nine files, templates and preview, then opens the Playbook drawer with Edit identity available.
+
+### 3.10 Schema 4 migration
+
+- The pre-feature database was copied and verified at schema 3 with `integrity_check=ok`, one channel and seven videos before structural work.
+- Migration 4 is additive: playbooks, templates, channel references, music provider settings, cached provider tracks, destination-scoped selections, favourites, and channel/project/video/publication music fields.
+- Fresh databases and a copy of the real backup both reached version 4 with existing rows intact. The real database is upgraded only when the updated app next runs `init_db()`.
+- See [MIGRATION_V4.md](MIGRATION_V4.md) for the table and rollback notes.
 
 ---
 
@@ -237,19 +282,46 @@ Status: **awaiting user authentication**
 3. Generate ideas and a script with demo mode off.
 4. Verify the real provider response is stored and errors are shown without being hidden.
 
+### 4.9 Live music provider search
+
+Status: **awaiting network and a Jamendo client ID**
+
+1. Open **Voice & Music > Discover Music**.
+2. With no credentials, search **For You** or **My Library** and confirm Openverse results or an honest empty/error state. No key is required for Openverse.
+3. Create a Jamendo developer application, copy its client ID, and save it in the picker's **Music sources** panel.
+4. Search Jamendo and **Trending**. Confirm only real API results appear and popularity is shown only when Jamendo supplies it.
+5. Preview a track that allows download, save it with its licence/attribution, and confirm it appears in **My Library**.
+6. Negative test: use an invalid client ID and confirm the real error is shown without fake results.
+
+Pass criteria: no catalogue scraping, no invented trending data, and downloads only where the provider licence permits them.
+
+### 4.10 Instagram, YouTube Shorts and Meta Sound Collection music
+
+Status: **awaiting the official platform apps/accounts**
+
+1. Render a video for an Instagram destination and open the music picker.
+2. Choose **Instagram** and confirm Katha shows **Finish music selection inside Instagram**, not a fake track list.
+3. Save the handoff, publish or prepare the post, then choose the exact track in the Instagram composer.
+4. For YouTube, choose **YouTube** and confirm the guidance explains that the Data API upload cannot attach Audio Library or Shorts music.
+5. Finish the music choice in YouTube Studio, then record the native audio ID/result in Katha if the platform exposes one.
+6. For Meta Sound Collection, download an eligible track from Meta's official collection, import it into **My Library**, and add the licence note. Katha does not claim it is Instagram's full catalogue.
+
+Pass criteria: Katha never substitutes another track, never downloads platform catalogue audio, and never reports a native selection as confirmed before the platform provides a real result.
+
 ---
 
 ## 5. Regression checks
 
 | Check | Expected | Result |
 | --- | --- | --- |
-| Existing database | Channels, projects, videos, settings and credentials remain intact after migration 3 | Passed on the copy |
+| Existing database | Channels, projects, videos, settings and credentials remain intact after migration 4 | Passed on the copy |
 | Existing screens | Previous routes and contextual agent/browser pages still work | Passed |
 | Existing visual identity | Pastel palette, rounded cards, typography and restrained motion preserved | Passed |
 | Primary navigation | Exactly Overview, My Channels, Create, Production, Video Library, Publishing, Calendar, Settings | Passed in E2E |
 | No duplicate settings | Agent, skill, MCP and browser controls live under Settings or contextual pages | Passed |
-| No destructive overwrite | Workspace refresh, handoffs and imports never overwrite edited user files or delete originals | Passed |
-| No secret leakage | API keys, OAuth tokens, social passwords, cookies and MCP secret values are absent from SQLite and logs | Passed by design and tests |
+| No destructive overwrite | Workspace refresh, handoffs, imports and playbook edits never overwrite edited user files, existing scripts or renders | Passed |
+| Music library preserved | Existing MP3/WAV imports, favourites, categories, rights notes, waveform, BPM and project assignments remain available | Passed |
+| No secret leakage | API keys, OAuth tokens, social passwords, cookies, Jamendo client IDs and MCP secret values are absent from SQLite and logs | Passed by design and tests |
 
 ---
 
@@ -260,6 +332,9 @@ Status: **awaiting user authentication**
 - Guided browser publishing depends on the current YouTube Studio and Instagram page layouts. If a page changes, the job stops with a real error instead of guessing.
 - Guided publishing needs Google Chrome; without it, manual publishing remains.
 - Instagram is `manual_ready` unless an eligible official API is configured. It is never presented as a confirmed automatic post.
+- Instagram does not expose its music catalogue through an official Audio API. YouTube Data API uploads cannot attach Audio Library or Shorts catalogue music. Meta Sound Collection has no public search API. Katha shows the real native handoff instead of a substitute track.
+- Jamendo requires a legitimate client ID. Live Openverse/Jamendo results depend on network access; offline searches show an honest empty/error state.
+- Original-audio mixing requires FFmpeg/FFprobe and a readable source. A missing narration line or video audio is reported, not silently replaced.
 - Antigravity's documented rules/skills format may vary by version. The shared `AGENTS.md`, `.agent/rules` and prepared task are the stable fallback.
 - A real agent production run, a real social publish, live provider calls and ElevenLabs synthesis require your accounts and are listed above as awaiting authentication.
 - The FFmpeg storyboard is a real, validated renderer, not a claim of finished character animation.

@@ -345,6 +345,55 @@ Katha Studio warns when a film is 16:9 and you plan a Reel, because Reels need v
 
 ---
 
+## Music sources
+
+Music discovery uses official APIs or your own local audio. Katha never scrapes a private catalogue, invents search/trending results or downloads platform catalogue audio.
+
+| Provider ID | Label | Credential | Search | Download |
+| --- | --- | --- | --- | --- |
+| `openverse` | Openverse | None | Official public audio API | Only when the result's open licence permits it |
+| `jamendo` | Jamendo | Client ID in Windows Credential Manager (`jamendo_client_id`) | Official Jamendo v3.0 API | Only when Jamendo marks the track downloadable |
+| `youtube_audio_library` | YouTube Audio Library | None | Native/manual only | No |
+| `instagram_audio` | Instagram audio | None | Native/manual only | No |
+| `meta_sound_collection` | Meta Sound Collection | None | Native/manual only | No |
+
+### Openverse
+
+1. Open **Voice & Music > Discover Music** or the Music tab in Create/Production.
+2. Expand **Music sources**. Openverse is ready without a key.
+3. Search **For You** or **My Library**. Results include licence and attribution. A non-commercial or no-derivatives licence is flagged **Licence needs verification**.
+4. Preview the track. If the licence permits download, **Add to library** stores the file and its attribution locally.
+
+Openverse availability depends on network access. An offline or failed request shows the real error, not an empty fake catalogue.
+
+### Jamendo
+
+1. Create a developer application at [developer.jamendo.com](https://developer.jamendo.com/v3.0) and copy its **Client ID**.
+2. Open **Music sources**, paste the client ID under Jamendo and save. The secret is written to Windows Credential Manager, not SQLite.
+3. Search Jamendo or open **Trending**. Trending uses Jamendo's real popularity order.
+4. A track is downloaded only when Jamendo reports `audiodownload_allowed`. Otherwise it remains a preview.
+5. An invalid client ID returns Jamendo's real error.
+
+### Native and manual sources
+
+Instagram, YouTube Audio Library/Shorts music and Meta Sound Collection do not expose a public API that Katha can use to search or attach their catalogues:
+
+- **Instagram** has no official Audio API. Katha prepares the handoff and asks you to finish the selection inside Instagram.
+- **YouTube** Data API uploads cannot attach Audio Library or Shorts music. Katha renders the video without it and prepares the native handoff.
+- **Meta Sound Collection** has no public search API and is not Instagram's full catalogue. Download an eligible track from Meta's official collection, import it into **My Library**, and record the licence.
+
+These sources are never presented as connected online catalogues. The picker shows guidance and a handoff, not fabricated results.
+
+### Destination-scoped selections
+
+A `MusicSelection` belongs to exactly one destination: `local` (the rendered file), `youtube` or `instagram`. It records provider, track ID, title, artist, platform, licence, segment start/end, volume, fades, ducking, embed/native method and publishing status. Selecting a second track for the same destination requires an explicit replacement confirmation. No destination inherits another destination's track.
+
+### Original audio
+
+Original audio resolves real local sources: ElevenLabs narration lines, sound-effect files in your library, imported local audio, another project's audio, the audio already inside a rendered video, and your own music. FFmpeg mixes it with the selected segment, volume, fades and voiceover ducking. A missing source is reported; it is never replaced silently.
+
+---
+
 ## Windows speech
 
 Windows SAPI is not an external service, but it is an integration point:
@@ -366,6 +415,9 @@ If no voices are listed, the PowerShell script or the speech subsystem is unavai
 | OpenRouter | OpenRouter API key + selected model | No live call; demo mode and provider guards tested |
 | Anthropic | Anthropic API key + selected model | Request conversion and headers unit-tested; no live call |
 | ElevenLabs | API key + voice + model | No live call; Windows SAPI tested end to end |
+| Openverse music | None | Real public API; live results depend on network |
+| Jamendo music | Client ID in Windows Credential Manager | Credential guards, empty/error states and official request shape tested; live search needs a real client ID |
+| Instagram / YouTube / Meta music catalogues | Native app accounts | Handoffs and honest states tested; no catalogue API is called or imitated |
 | YouTube | Google Cloud project, OAuth client, channel | OAuth validation paths and approval gate tested; real upload needs your account |
 | Claude Code | Official CLI and your Claude account | Detection, lock conflict, handoff creation and package wiring tested; a real production run needs your account |
 | Claude web handoff | Your own browser session | Prepared prompt/files tested; no prompt injection or response extraction is claimed |

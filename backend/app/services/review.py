@@ -11,6 +11,7 @@ from ..models import (
     Channel,
     ChannelConnection,
     ChannelStyle,
+    MusicSelection,
     Project,
     Publication,
     ReviewDecision,
@@ -18,7 +19,7 @@ from ..models import (
     Video,
 )
 from ..utils import iso, parse_datetime
-from . import scheduling, youtube
+from . import music_providers, scheduling, youtube
 from .ffmpeg import MediaToolError, probe
 from .production import set_stage
 
@@ -59,6 +60,10 @@ def validation(db: Session, video: Video) -> dict:
     if not video.style_id:
         warnings.append("The video is not linked to a content style.")
     destinations = []
+    selections = {
+        row.destination: row
+        for row in db.query(MusicSelection).filter(MusicSelection.video_id == video.id).all()
+    }
     if video.channel_id:
         connections = (
             db.query(ChannelConnection)
@@ -76,6 +81,19 @@ def validation(db: Session, video: Video) -> dict:
                 destination_issues.append("The YouTube account is missing.")
             if connection.platform == "instagram" and not connection.browser_account_id:
                 destination_issues.append("The Instagram browser profile is missing.")
+            selection = selections.get(connection.platform)
+            if selection and selection.status == "needs_review":
+                warnings.append(
+                    f"{connection.display_name or connection.platform}: music licence needs verification before publishing."
+                )
+            if selection and selection.method == "native":
+                warnings.append(
+                    f"{connection.display_name or connection.platform}: finish music selection inside the official app."
+                )
+            if not selection and selections:
+                warnings.append(
+                    f"{connection.display_name or connection.platform}: music was chosen for another destination. Choose a destination-specific track or publish without catalogue music."
+                )
             destinations.append(
                 {
                     "id": connection.id,
@@ -87,6 +105,18 @@ def validation(db: Session, video: Video) -> dict:
                     "visibility": connection.visibility,
                     "status": connection.status,
                     "issues": destination_issues,
+                    "music": {
+                        "selection_id": selection.id,
+                        "provider": selection.provider,
+                        "title": selection.track_title,
+                        "artist": selection.artist,
+                        "method": selection.method,
+                        "status": selection.status,
+                        "license": selection.license,
+                        "handoff": music_providers.handoff_for(selection),
+                    }
+                    if selection
+                    else None,
                 }
             )
     if not destinations:
@@ -273,6 +303,33 @@ def _approve(db: Session, video: Video, payload: dict, reviewer: str, notes: str
         connection = item["connection"]
         slot = item["slot"]
         caption = _caption_for(video, connection)
+        selection = music_providers.selection_for_publication(db, video.id, connection.platform)
+        music_method = selection.method if selection else "none"
+        music_status = selection.status if selection else "not_selected"
+        music_note = ""
+        if selection:
+            if selection.status == "needs_review" and not payload.get("confirm_music_rights"):
+                raise ReviewError(
+                    f"The music licence for {connection.display_name or connection.platform} needs verification. "
+                    "Confirm the rights or choose a cleared track before approval."
+                )
+            handoff = music_providers.handoff_for(selection)
+            music_note = handoff.get("body") or ""
+            if selection.method == "embed" and selection.status == "needs_local_audio":
+                music_note = "This destination music choice has no local audio file yet. The render may not contain it."
+        else:
+            other = (
+                db.query(MusicSelection)
+                .filter(MusicSelection.video_id == video.id)
+                .order_by(MusicSelection.created_at.desc())
+                .first()
+            )
+            if other:
+                music_note = (
+                    "Music was selected for another destination. Katha did not reuse that choice silently. "
+                    "Publish the existing render or choose a destination-specific track."
+                )
+                music_status = "destination_required"
         publication = Publication(
             video_id=video.id,
             channel_id=video.channel_id,
@@ -284,6 +341,10 @@ def _approve(db: Session, video: Video, payload: dict, reviewer: str, notes: str
             connection_id=connection.id,
             approved_by=reviewer,
             notes=notes,
+            music_selection_id=selection.id if selection else None,
+            music_method=music_method,
+            music_status=music_status,
+            music_note=music_note,
         )
         db.add(publication)
         db.flush()
@@ -374,6 +435,10 @@ def publication_dict(publication: Publication) -> dict:
         "caption": publication.caption,
         "error": publication.error,
         "approved_by": publication.approved_by,
+        "music_selection_id": publication.music_selection_id,
+        "music_method": publication.music_method,
+        "music_status": publication.music_status,
+        "music_note": publication.music_note,
     }
 
 

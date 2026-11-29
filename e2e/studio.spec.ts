@@ -43,6 +43,13 @@ async function navigate(target: Page, linkName: string, heading: string) {
   await expect(target.getByRole("heading", { name: heading, exact: true })).toBeVisible();
 }
 
+async function openVoiceMusic(target: Page) {
+  await target.evaluate(() => {
+    window.location.hash = "#/voice";
+  });
+  await expect(target.getByRole("heading", { name: "Voice & Music", exact: true })).toBeVisible();
+}
+
 test.beforeAll(async () => {
   fs.rmSync(baseDir, { recursive: true, force: true });
   fs.mkdirSync(dataDir, { recursive: true });
@@ -100,22 +107,57 @@ test.afterAll(async () => {
   if (app) await app.close();
 });
 
-test("creates a channel with a default style and a second independent style", async () => {
+test("creates a channel through the guided playbook wizard and adds a second style", async () => {
   await navigate(page, "My Channels", "My Channels");
   await page.getByRole("button", { name: "New channel", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Create a channel" })).toBeVisible();
 
-  await page.getByPlaceholder("e.g. The Lantern Library").fill("E2E Story Channel");
-  await page
+  const wizard = page.getByRole("dialog");
+  await wizard
+    .getByPlaceholder(/I want a Hindi storytelling channel called/)
+    .fill(
+      "I want a Hindi storytelling channel called E2E Story Channel. It retells small Indian folk tales for young adults with painterly animation, a warm narrator and 16:9 episodes plus 9:16 shorts.",
+    );
+  await wizard.getByRole("button", { name: "Extract settings", exact: true }).click();
+  await expect(wizard.getByText("Editable identity", { exact: true })).toBeVisible();
+  await expect(wizard.getByPlaceholder("e.g. The Lantern Library")).toHaveValue("E2E Story Channel");
+  await wizard
     .getByPlaceholder("A warm, cinematic channel retelling Indian folk tales for young adults.")
     .fill("A warm channel about small folk tales, tested end to end.");
-  await page
+  await wizard
     .getByPlaceholder("Painterly 2D animation, muted earth palette, soft paper texture, slow cinematic camera moves.")
     .fill("Warm gouache animation, paper texture, slow camera moves.");
-  await page.getByRole("button", { name: "Create channel", exact: true }).click();
+
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(wizard.getByText("Formats this channel produces", { exact: true })).toBeVisible();
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(wizard.getByText("References", { exact: true }).first()).toBeVisible();
+  await wizard
+    .getByPlaceholder("Pacing, palette, narration intimacy, transitions, sound design, what to avoid…")
+    .fill("Gentle pacing, warm palette and intimate narration.");
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(wizard.getByText("Build the channel playbook", { exact: true })).toBeVisible();
+  await wizard.getByRole("button", { name: "Save channel & build playbook", exact: true }).first().click();
+  await expect(wizard.getByText(/Playbook v1/)).toBeVisible({ timeout: 180_000 });
+  await expect(wizard.getByText("CHANNEL_PROFILE.json", { exact: true })).toBeVisible();
+  await screenshot(page, "02a-channel-playbook");
+
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(wizard.getByText("Format templates", { exact: true })).toBeVisible();
+  await expect(wizard.getByText(/long_form_16x9/).first()).toBeVisible();
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(wizard.getByText("Optional social connections", { exact: true })).toBeVisible();
+  await wizard.getByRole("button", { name: "Skip for now", exact: true }).click();
+  await expect(wizard.getByText("Ready to create", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await screenshot(page, "02b-onboarding-preview");
+  await wizard.getByRole("button", { name: "Finish onboarding", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Create a channel" })).toBeHidden({ timeout: 30_000 });
 
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByRole("heading", { name: "E2E Story Channel" })).toBeVisible({ timeout: 30_000 });
+  await expect(drawer.getByText("CHANNEL_PROFILE.json", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(drawer.getByRole("button", { name: "Edit identity", exact: true })).toBeVisible();
+  await screenshot(page, "02c-channel-playbook");
 
   await drawer.getByRole("button", { name: /^Styles/ }).click();
   await expect(drawer.getByText("Content styles", { exact: true })).toBeVisible();
@@ -132,6 +174,36 @@ test("creates a channel with a default style and a second independent style", as
   await expect(drawer.getByText(/night-palette/).first()).toBeVisible();
   await screenshot(page, "02-channel-styles");
   await drawer.locator('button[aria-label="Close"]').click();
+});
+
+test("shows honest online music sources and saves an Instagram handoff", async () => {
+  await openVoiceMusic(page);
+  await page.getByRole("button", { name: "Discover Music", exact: true }).click();
+  await expect(page.getByText("Online music discovery", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Search tracks, artists or moods…")).toBeVisible();
+  for (const label of ["For You", "Instagram", "YouTube", "Sound Collection", "Original Audio", "My Library", "Favourites"]) {
+    await expect(page.getByRole("button", { name: new RegExp(`^${label}`) })).toBeVisible();
+  }
+  await screenshot(page, "02d-music-picker");
+
+  await page.getByRole("button", { name: /^Instagram/ }).click();
+  await expect(page.getByText("Finish music selection inside Instagram", { exact: true }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Katha will never substitute another track for this destination.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save handoff reminder", exact: true }).click();
+  await expect(page.getByText("Current instagram choice", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("native selection required", { exact: true }).first()).toBeVisible();
+  await screenshot(page, "02e-instagram-handoff");
+
+  await page.getByRole("button", { name: /^YouTube/ }).click();
+  await expect(page.getByText("Choose music inside YouTube", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Data API upload cannot attach/)).toBeVisible();
+  await page.getByRole("button", { name: /^Sound Collection/ }).click();
+  await expect(page.getByText(/not Instagram's full licensed catalogue/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Original Audio/ }).click();
+  await page.getByRole("button", { name: /^Favourites/ }).click();
+  await expect(page.getByPlaceholder("Search tracks, artists or moods…")).toBeVisible();
 });
 
 test("analyses a reference note and writes a demo script from the brief", async () => {
@@ -240,6 +312,21 @@ test("imports a validated film from the style output folder", async () => {
   await expect(detail.getByText("File size", { exact: true })).toBeVisible();
   await screenshot(page, "12-video-detail");
   await detail.locator('button[aria-label="Close"]').click();
+});
+
+test("reuses audio from a rendered video with real mix controls", async () => {
+  await openVoiceMusic(page);
+  await page.getByRole("button", { name: "Discover Music", exact: true }).click();
+  await page.getByRole("button", { name: /^Original Audio/ }).click();
+  await expect(page.getByText("Audio from e2e finished film", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Use track", exact: true }).first().click();
+  const editor = page.getByRole("dialog");
+  await expect(editor.getByRole("heading", { name: "Use this track" })).toBeVisible();
+  await expect(editor.getByText("Segment start (seconds)", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Segment end (seconds)", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Voiceover ducking", { exact: true })).toBeVisible();
+  await screenshot(page, "12b-original-audio-controls");
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
 });
 
 test("shows the imported film in the review queue and prepares an Instagram reminder", async () => {

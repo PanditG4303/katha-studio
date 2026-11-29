@@ -55,8 +55,9 @@ import {
   Textarea,
 } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { MusicPicker } from "@/components/MusicPicker";
 
-type ProductionTab = "overview" | "script" | "voice" | "animation" | "videos" | "publishing";
+type ProductionTab = "overview" | "script" | "voice" | "music" | "animation" | "videos" | "publishing";
 
 interface WorkspaceData {
   project: ProjectSummary;
@@ -452,6 +453,7 @@ export function ProductionPage() {
                       { id: "overview", label: "Overview" },
                       { id: "script", label: "Script", count: episodes.length },
                       { id: "voice", label: "Voice & Music", count: lines.length },
+                      { id: "music", label: "Music" },
                       { id: "animation", label: "Animation", count: shortCount },
                       { id: "videos", label: "Videos", count: workspace.data?.videos.length || 0 },
                       { id: "publishing", label: "Publishing" },
@@ -536,6 +538,24 @@ export function ProductionPage() {
                   }
                   onOpenStudio={() => navigate(`/voice?project=${selectedProject.id}`)}
                 />
+              ) : null}
+
+              {tab === "music" ? (
+                <Card className="p-5">
+                  <p className="eyebrow">Music for this production</p>
+                  <h2 className="display mt-1 text-[21px]">Destination-specific music</h2>
+                  <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+                    Choose a local render track or prepare a native handoff for YouTube and Instagram. Existing
+                    scripts, assets and renders are never rewritten by a music choice.
+                  </p>
+                  <div className="mt-4">
+                    <MusicPicker
+                      channelId={selectedProject.channel_id}
+                      projectId={selectedProject.id}
+                      destination="local"
+                    />
+                  </div>
+                </Card>
               ) : null}
 
               {tab === "animation" ? (

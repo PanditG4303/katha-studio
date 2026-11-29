@@ -242,6 +242,49 @@ PowerShell execution policy is bypassed for this single script invocation; no sy
 
 ---
 
+## Music discovery and mixing
+
+### Openverse returns no results
+
+Openverse is an online public API. Check the network and try a broader query. An error message is shown as returned; Katha does not fall back to invented results. Openverse works without a key.
+
+### Jamendo says it is not configured
+
+1. Create a developer application at [developer.jamendo.com](https://developer.jamendo.com/v3.0).
+2. Copy the **Client ID**.
+3. Open **Music sources** in the picker, paste it under Jamendo and save.
+4. The value is stored in Windows Credential Manager as `jamendo_client_id`, not in SQLite.
+5. If saving fails, check **Credentials and keys** above.
+
+### Jamendo rejects the search
+
+An invalid, revoked or rate-limited client ID returns Jamendo's real error. Confirm the ID in the Jamendo dashboard and try again. Trending also needs a working client ID.
+
+### A track is preview-only
+
+Katha downloads a track only when the provider explicitly permits it (`download_allowed`). Otherwise the track stays a preview or native handoff. This is a licence decision, not a bug.
+
+### "Finish music selection inside Instagram"
+
+Instagram has no official Audio API. Katha prepares the handoff and does not substitute another track. Choose the track in the Instagram composer, then record the result. The same applies to YouTube Audio Library/Shorts music and Meta Sound Collection.
+
+### "Licence needs verification" blocks approval
+
+The track's licence is non-commercial, no-derivatives or otherwise unclear for this use. Review the licence, then confirm the rights checkbox in the review queue. If the use is not permitted, choose another track.
+
+### A music preview or mix fails
+
+- Confirm FFmpeg/FFprobe are available in **Settings > Diagnostics**.
+- Confirm the source still exists. Original audio from a deleted video or regenerated narration line cannot be mixed.
+- A selection belongs to one destination. If you changed the destination, create a new selection.
+- The real FFmpeg error is shown in the selection/mix state; it is not replaced with a generic success.
+
+### The wrong track plays after changing destination
+
+Music is destination-specific. A local render selection is not reused for YouTube or Instagram. Open the picker for that destination and choose again. Replacing an existing destination selection requires confirmation.
+
+---
+
 ## Video import
 
 ### A file in the output folder is not imported
@@ -302,6 +345,38 @@ They should not be. A new style gets a new workspace and `Outputs/<channel>/<sty
 ### A render uses the wrong characters or backgrounds
 
 Production reads the style profile, character bible and asset manifest for the selected style. Confirm the project's style in **Production > Overview**, then refresh the style workspace. Do not point two unrelated worlds at the same style folder.
+
+---
+
+## Channel onboarding and playbook
+
+### The wizard closed before I finished
+
+The draft channel is saved after the identity step. Reopen **My Channels**, select the channel and use **Playbook > Edit identity** to continue. Nothing from an earlier step is discarded.
+
+### Identity extraction produced the wrong fields
+
+Natural language extraction is a first draft. Every field is editable before you continue. With no AI provider configured, local extraction is used and labelled as local. Correct the fields directly; the playbook is generated from what you confirm.
+
+### A reference was not analysed
+
+Private, blocked or unsupported URLs cannot be read. Katha records the failure and continues. Upload the file instead, or use a public link. Onboarding does not require every reference to succeed.
+
+### Where are the nine playbook files?
+
+In the channel workspace under `PLAYBOOK`: `CHANNEL_PROFILE.json`, `CONTENT_STYLE_GUIDE.md`, `VISUAL_STYLE_GUIDE.md`, `AUDIO_STYLE_GUIDE.md`, `CONTENT_FORMATS.json`, `REFERENCE_ANALYSIS.md`, `BRAND_GUIDELINES.md`, `PROMPT_TEMPLATES.md` and `PUBLISHING_DEFAULTS.json`. The Playbook drawer tab shows and edits them.
+
+### A playbook edit did not change an existing production
+
+That is intentional. Every edit asks for a scope. **New productions only** and **All future productions** do not rewrite existing scripts, assets or renders. To link selected existing projects, choose **Selected existing productions** and tick them.
+
+### A template is empty or missing
+
+Templates are generated per selected format. If a format was added after onboarding, open **Playbook > Edit identity**, select the format and regenerate templates. Regeneration creates a new active version; the previous version is kept.
+
+### Production defaults do not match the channel
+
+Open **My Channels > Playbook** and check the profile, formats, voice, music and publishing defaults. A project can have per-production overrides; those intentionally win over the channel default and do not change the playbook.
 
 ---
 

@@ -22,6 +22,7 @@ import { api, uploadFiles } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import { useAppStore } from "@/store/AppStore";
 import type { ChannelStyle, CreativeBrief, Job, ReferenceAnalysis } from "@/lib/types";
+import { MusicPicker } from "@/components/MusicPicker";
 import { cn, errorMessage } from "@/lib/utils";
 import { PageHeader } from "@/components/AppShell";
 import { ProviderModelPicker } from "@/components/shared";
@@ -782,6 +783,20 @@ export function CreateContentPage() {
                   <Progress value={scriptJob.progress} className="mt-1.5" tone="slate" />
                 </div>
               ) : null}
+            </Card>
+          ) : null}
+
+          {analysis && ["completed", "partial"].includes(analysis.status) ? (
+            <Card className="p-5">
+              <p className="eyebrow">Music for this production</p>
+              <h2 className="display mt-1 text-[21px]">Choose music per destination</h2>
+              <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+                A track chosen for the local render is not reused for YouTube or Instagram. Online results come only
+                from official APIs, and native platform catalogues stay inside their own apps.
+              </p>
+              <div className="mt-4">
+                <MusicPicker channelId={channelId} projectId={analysis.project_id} destination="local" />
+              </div>
             </Card>
           ) : null}
         </div>

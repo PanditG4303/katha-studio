@@ -65,6 +65,38 @@ MIGRATIONS: dict[int, list[str]] = {
         "CREATE INDEX IF NOT EXISTS ix_publications_connection ON publications (connection_id)",
         "CREATE INDEX IF NOT EXISTS ix_review_decisions_video ON review_decisions (video_id)",
     ],
+    4: [
+        # Online music discovery, channel playbooks/templates and music-aware
+        # publishing. New tables are created from SQLAlchemy metadata; existing
+        # rows keep every value and every historical video/publication.
+        "ALTER TABLE channels ADD COLUMN main_topic VARCHAR(200) DEFAULT ''",
+        "ALTER TABLE channels ADD COLUMN region VARCHAR(120) DEFAULT ''",
+        "ALTER TABLE channels ADD COLUMN content_purpose TEXT DEFAULT ''",
+        "ALTER TABLE channels ADD COLUMN content_formats JSON DEFAULT '[]'",
+        "ALTER TABLE channels ADD COLUMN image_preferences JSON DEFAULT '{}'",
+        "ALTER TABLE channels ADD COLUMN publishing_defaults JSON DEFAULT '{}'",
+        "ALTER TABLE channels ADD COLUMN onboarding_status VARCHAR(40) DEFAULT 'basic'",
+        "ALTER TABLE channels ADD COLUMN active_playbook_id INTEGER",
+        "ALTER TABLE channels ADD COLUMN playbook_version INTEGER DEFAULT 0",
+        "ALTER TABLE projects ADD COLUMN playbook_id INTEGER REFERENCES channel_playbooks(id) ON DELETE SET NULL",
+        "ALTER TABLE projects ADD COLUMN template_id INTEGER REFERENCES content_templates(id) ON DELETE SET NULL",
+        "ALTER TABLE projects ADD COLUMN content_format VARCHAR(80) DEFAULT ''",
+        "ALTER TABLE projects ADD COLUMN production_overrides JSON DEFAULT '{}'",
+        "ALTER TABLE videos ADD COLUMN music_mix_path VARCHAR(1000)",
+        "ALTER TABLE videos ADD COLUMN music_mix_status VARCHAR(40) DEFAULT ''",
+        "ALTER TABLE videos ADD COLUMN music_mix_error TEXT DEFAULT ''",
+        "ALTER TABLE publications ADD COLUMN music_selection_id INTEGER REFERENCES music_selections(id) ON DELETE SET NULL",
+        "ALTER TABLE publications ADD COLUMN music_method VARCHAR(40) DEFAULT ''",
+        "ALTER TABLE publications ADD COLUMN music_status VARCHAR(40) DEFAULT ''",
+        "ALTER TABLE publications ADD COLUMN music_note TEXT DEFAULT ''",
+        "CREATE INDEX IF NOT EXISTS ix_channel_playbooks_channel ON channel_playbooks (channel_id, status)",
+        "CREATE INDEX IF NOT EXISTS ix_content_templates_channel_active ON content_templates (channel_id, active)",
+        "CREATE INDEX IF NOT EXISTS ix_channel_references_channel ON channel_references (channel_id, status)",
+        "CREATE INDEX IF NOT EXISTS ix_music_tracks_provider_title ON music_tracks (provider, title)",
+        "CREATE INDEX IF NOT EXISTS ix_music_selections_project_destination ON music_selections (project_id, destination)",
+        "CREATE INDEX IF NOT EXISTS ix_music_selections_video_destination ON music_selections (video_id, destination)",
+        "CREATE INDEX IF NOT EXISTS ix_music_selections_channel ON music_selections (channel_id, created_at)",
+    ],
 }
 
 

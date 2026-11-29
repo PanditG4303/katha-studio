@@ -12,6 +12,23 @@ export interface Channel {
   target_audience: string;
   brand_voice: string;
   timezone: string;
+  main_topic?: string;
+  region?: string;
+  content_purpose?: string;
+  content_formats?: string[];
+  image_preferences?: Record<string, unknown>;
+  publishing_defaults?: Record<string, unknown>;
+  onboarding_status?: string;
+  active_playbook_id?: number | null;
+  playbook_version?: number;
+  playbook?: ChannelPlaybook | null;
+  templates?: ContentTemplate[];
+  onboarding?: {
+    status: string;
+    playbook_version: number;
+    has_playbook: boolean;
+    template_count: number;
+  };
   narrator_voice: string;
   voice_settings: Record<string, unknown>;
   subtitle_preferences: Record<string, unknown>;
@@ -190,6 +207,16 @@ export interface ReviewValidation {
     visibility: string;
     status: string;
     issues: string[];
+    music?: {
+      selection_id: number;
+      provider: string;
+      title: string;
+      artist: string;
+      method: string;
+      status: string;
+      license: string;
+      handoff: MusicHandoff;
+    } | null;
   }>;
   channel_name: string;
   style_name: string;
@@ -425,6 +452,9 @@ export interface Project extends ProjectSummary {
   plan_format?: string;
   long_form_plan?: Record<string, unknown>;
   reference_analysis_id?: number | null;
+  content_format?: string;
+  playbook_id?: number | null;
+  production_overrides?: Record<string, unknown>;
   stages?: ProductionStage[];
 }
 
@@ -527,6 +557,10 @@ export interface Publication {
   remote_url: string;
   notes: string;
   caption: string;
+  music_selection_id?: number | null;
+  music_method?: string;
+  music_status?: string;
+  music_note?: string;
   is_demo: boolean;
   created_at: string;
   video?: Video;
@@ -930,4 +964,296 @@ export interface BrowserOverview {
   jobs: BrowserPublish[];
   platforms: Record<string, { label: string; login_url: string; color: string }>;
   security_note: string;
+}
+
+// ------------------------------------------------------------------ music
+export interface MusicProviderInfo {
+  provider: string;
+  label: string;
+  description: string;
+  search: boolean;
+  trending: boolean;
+  preview: boolean;
+  download: boolean;
+  native_only: boolean;
+  requires_credentials: boolean;
+  configured: boolean;
+  enabled: boolean;
+  status: string;
+  search_available: boolean;
+  trending_available: boolean;
+  docs_url: string;
+  note: string;
+  last_error: string;
+}
+
+export interface MusicTabInfo {
+  key: string;
+  label: string;
+  available: boolean;
+  native?: boolean;
+  note: string;
+}
+
+export interface MusicPreviewMedia {
+  kind: "music" | "voice" | "video";
+  id: number;
+}
+
+export interface MusicTrackItem {
+  key: string;
+  track_db_id: number | null;
+  provider: string;
+  provider_track_id: string;
+  title: string;
+  artist: string;
+  artwork_url: string;
+  preview_url: string;
+  preview_media?: MusicPreviewMedia;
+  source_url: string;
+  duration: number;
+  license: string;
+  license_url: string;
+  attribution: string;
+  genres: string[];
+  moods: string[];
+  tags: string[];
+  is_free: boolean;
+  commercial_use: boolean;
+  embed_allowed: boolean;
+  download_allowed: boolean;
+  native_only: boolean;
+  popularity: number | null;
+  metadata: Record<string, unknown>;
+  source_label: string;
+  is_favorite: boolean;
+  local_asset_id: number | null;
+  rights_note?: string;
+  state: string;
+  state_label: string;
+  state_detail: string;
+  publishable: boolean;
+}
+
+export interface MusicGuidance {
+  title: string;
+  body: string;
+  steps: string[];
+  url: string;
+  action: string;
+  never_substitute: boolean;
+}
+
+export interface MusicHandoff {
+  required: boolean;
+  platform: string;
+  title: string;
+  body: string;
+  url: string;
+  native_audio_id: string;
+  track_title: string;
+}
+
+export interface MusicSelection {
+  id: number;
+  channel_id: number | null;
+  style_id: number | null;
+  project_id: number | null;
+  video_id: number | null;
+  destination: "local" | "youtube" | "instagram" | string;
+  provider: string;
+  track_id: number | null;
+  provider_track_id: string;
+  track_title: string;
+  artist: string;
+  artwork_url: string;
+  preview_url: string;
+  duration: number;
+  license: string;
+  license_url: string;
+  attribution: string;
+  source_url: string;
+  start_time: number;
+  end_time: number;
+  volume: number;
+  fade_in: number;
+  fade_out: number;
+  ducking: boolean;
+  method: string;
+  status: string;
+  audio_asset_id: number | null;
+  dialogue_line_id: number | null;
+  native_audio_id: string;
+  rights_note: string;
+  rendered_path: string;
+  render_status: string;
+  render_error: string;
+  confirmed_at: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  handoff?: MusicHandoff;
+}
+
+export interface MusicFavorite {
+  id: number;
+  provider: string;
+  provider_track_id: string;
+  track_id: number | null;
+  title: string;
+  artist: string;
+  artwork_url: string;
+  preview_url: string;
+  duration: number;
+  license: string;
+  license_url: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface MusicDiscovery {
+  items: MusicTrackItem[];
+  tabs: MusicTabInfo[];
+  providers: MusicProviderInfo[];
+  guidance: MusicGuidance | null;
+  errors: string[];
+  query: string;
+  tab: string;
+  destination: string;
+  destination_label: string;
+}
+
+export interface MusicPreviewResult {
+  ok: boolean;
+  selection_id: number;
+  mode: "video" | "audio";
+  path: string;
+  seconds: number;
+  video_id: number | null;
+  ducking: boolean;
+  selection: MusicSelection;
+  handoff: MusicHandoff;
+}
+
+// -------------------------------------------------------------- channel playbook
+export interface ChannelPlaybook {
+  id: number;
+  channel_id: number;
+  version: number;
+  status: string;
+  source: string;
+  provider: string;
+  model: string;
+  data: Record<string, unknown>;
+  files_path: string;
+  reference_analysis_ids: number[];
+  limitations: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContentTemplate {
+  id: number;
+  channel_id: number;
+  playbook_id: number | null;
+  format_key: string;
+  name: string;
+  version: number;
+  active: boolean;
+  source: string;
+  data: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChannelReference {
+  id: number;
+  channel_id: number;
+  name: string;
+  source_type: string;
+  source_url: string;
+  path: string;
+  notes: string;
+  status: string;
+  analysis_id: number | null;
+  error: string;
+  created_at: string | null;
+  updated_at?: string | null;
+}
+
+export interface OnboardingStep {
+  key: string;
+  label: string;
+  done: boolean;
+  optional?: boolean;
+  detail?: string;
+}
+
+export interface OnboardingState {
+  channel_id: number;
+  status: string;
+  steps: OnboardingStep[];
+  next_step: string;
+  playbook: ChannelPlaybook | null;
+  templates: ContentTemplate[];
+  reference_count: number;
+}
+
+export interface ProductionDefaults {
+  channel: Channel;
+  format_key: string;
+  format: Record<string, unknown>;
+  playbook: Record<string, unknown>;
+  playbook_id: number | null;
+  playbook_version: number;
+  template_id: number | null;
+  template_version: number;
+  voice: Record<string, unknown>;
+  music: Record<string, unknown>;
+  image: Record<string, unknown>;
+  typography: Record<string, unknown>;
+  subtitle_preferences: Record<string, unknown>;
+  publishing: Record<string, unknown>;
+  overrides: Record<string, unknown>;
+  notes: string[];
+}
+
+export interface ChannelPlaybookDetail {
+  playbook: ChannelPlaybook | null;
+  files: Record<string, string>;
+  versions: Array<{
+    id: number;
+    version: number;
+    status: string;
+    source: string;
+    created_at: string | null;
+    limitations: string[];
+  }>;
+}
+
+export interface ChannelReferencePayload {
+  references: ChannelReference[];
+  analyses: Array<{
+    id: number;
+    name: string;
+    status: string;
+    progress: number;
+    error: string;
+    analysis: Record<string, unknown>;
+    brief: Record<string, unknown>;
+    completeness: Record<string, unknown>;
+    failed_items: string[];
+    created_at: string | null;
+  }>;
+  context: Array<Record<string, unknown>>;
+}
+
+export interface OnboardingPreview {
+  channel: Record<string, unknown>;
+  playbook: ChannelPlaybook | null;
+  files: Record<string, string>;
+  templates: ContentTemplate[];
+  destinations: ChannelConnection[];
+  defaults: ProductionDefaults;
+  warnings: string[];
 }

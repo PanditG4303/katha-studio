@@ -57,13 +57,17 @@ import {
   Toggle,
 } from "@/components/ui";
 import { AudioPlayButton, MusicAudio, VoiceAudio, Waveform } from "@/components/shared";
+import { MusicPicker } from "@/components/MusicPicker";
 import { useToast } from "@/components/Toast";
 
 const LANGUAGES = ["Hindi", "English", "Hinglish", "Tamil", "Telugu", "Bengali", "Marathi", "Gujarati", "Kannada", "Malayalam", "Punjabi", "Urdu"];
 
 export function VoiceMusicPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<"voice" | "music">(() => (searchParams.get("tab") === "music" ? "music" : "voice"));
+  const [tab, setTab] = useState<"voice" | "music" | "discover">(() => {
+    const requested = searchParams.get("tab");
+    return requested === "music" || requested === "discover" ? requested : "voice";
+  });
   const projectParam = searchParams.get("project");
 
   return (
@@ -71,7 +75,7 @@ export function VoiceMusicPage() {
       <PageHeader
         eyebrow="Give the story a voice"
         title="Voice & Music"
-        description="Generate final dialogue audio with ElevenLabs or the offline Windows voice, and build a rights-aware music library for your films."
+        description="Generate final dialogue audio with ElevenLabs or the offline Windows voice, discover licensed music, and keep destination-specific rights notes for every film."
         actions={
           <Tabs
             value={tab}
@@ -86,6 +90,7 @@ export function VoiceMusicPage() {
             tabs={[
               { id: "voice", label: "Voice Studio" },
               { id: "music", label: "Music Library" },
+              { id: "discover", label: "Discover Music" },
             ]}
           />
         }
@@ -93,9 +98,63 @@ export function VoiceMusicPage() {
 
       {tab === "voice" ? (
         <VoiceStudio initialProjectId={projectParam ? Number(projectParam) : null} />
-      ) : (
+      ) : tab === "music" ? (
         <MusicLibrary />
+      ) : (
+        <DiscoverMusic initialProjectId={projectParam ? Number(projectParam) : null} />
       )}
+    </div>
+  );
+}
+
+function DiscoverMusic({ initialProjectId }: { initialProjectId: number | null }) {
+  const { channels, selectedChannelId, setSelectedChannelId } = useAppStore();
+  const [channelId, setChannelId] = useState<number | null>(selectedChannelId || channels[0]?.id || null);
+  const [destination, setDestination] = useState<"local" | "youtube" | "instagram">("local");
+
+  useEffect(() => {
+    if (selectedChannelId) setChannelId(selectedChannelId);
+  }, [selectedChannelId]);
+
+  return (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="eyebrow">Online music discovery</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+            Search only official provider APIs. Native platform catalogues stay inside their own apps, and Katha never
+            downloads copyrighted catalogue audio.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={channelId ? String(channelId) : ""}
+            onChange={(event) => {
+              const value = event.target.value ? Number(event.target.value) : null;
+              setChannelId(value);
+              setSelectedChannelId(value);
+            }}
+            className="w-[190px]"
+          >
+            {channels.length === 0 ? <option value="">No channel</option> : null}
+            {channels.map((channel) => (
+              <option key={channel.id} value={channel.id}>
+                {channel.name}
+              </option>
+            ))}
+          </Select>
+          <Select value={destination} onChange={(event) => setDestination(event.target.value as typeof destination)} className="w-[150px]">
+            <option value="local">Local render</option>
+            <option value="youtube">YouTube</option>
+            <option value="instagram">Instagram</option>
+          </Select>
+        </div>
+      </Card>
+      <MusicPicker
+        channelId={channelId}
+        projectId={initialProjectId}
+        destination={destination}
+      />
     </div>
   );
 }

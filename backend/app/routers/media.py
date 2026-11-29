@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Asset, AudioAsset, Channel, DialogueLine, Video
+from ..models import Asset, AudioAsset, Channel, DialogueLine, MusicSelection, Video
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -66,6 +66,25 @@ def music_audio(asset_id: int, db: Session = Depends(get_db)):
     if not asset:
         raise HTTPException(404, "Audio asset not found.")
     path = _ensure_file(asset.path)
+    return FileResponse(path, media_type=_media_type(path), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/music-preview/{selection_id}")
+def music_preview(selection_id: int, db: Session = Depends(get_db)):
+    selection = db.get(MusicSelection, selection_id)
+    if not selection:
+        raise HTTPException(404, "Music selection not found.")
+    path = (selection.metadata_json or {}).get("preview_path")
+    file_path = _ensure_file(path)
+    return FileResponse(path, media_type=_media_type(file_path), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/music-mix/{selection_id}")
+def music_mix(selection_id: int, db: Session = Depends(get_db)):
+    selection = db.get(MusicSelection, selection_id)
+    if not selection:
+        raise HTTPException(404, "Music selection not found.")
+    path = _ensure_file(selection.rendered_path)
     return FileResponse(path, media_type=_media_type(path), headers={"Cache-Control": "no-store"})
 
 

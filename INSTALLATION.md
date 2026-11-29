@@ -99,7 +99,7 @@ npm test
 npm run test:e2e
 ```
 
-`npm test` runs the backend pytest suite, TypeScript checks and a production renderer build. `npm run test:e2e` builds the app and runs the Playwright Electron suite. The E2E suite uses a temporary workspace under `.testdata\e2e` and does not touch your real library. At the time of writing the backend suite passes 33 tests and the E2E suite passes 6 tests.
+`npm test` runs the backend pytest suite, TypeScript checks and a production renderer build. `npm run test:e2e` builds the app and runs the Playwright Electron suite. The E2E suite uses a temporary workspace under `.testdata\e2e` and does not touch your real library. At the time of writing the backend suite passes 39 tests and the E2E suite passes 8 tests.
 
 ---
 
@@ -224,7 +224,7 @@ backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 npm run build
 ```
 
-Database migrations run automatically on startup. Schema version 3 is additive: it creates the style, connection, reference-analysis, production-stage, short-clip and review-decision tables and adds ownership/approval columns. It does not delete historical videos or publications. Back up before major updates. See [docs/MIGRATION_V3.md](docs/MIGRATION_V3.md).
+Database migrations run automatically on startup. Schema version 4 is additive: it creates channel playbooks, content templates, onboarding references, music provider settings, cached provider tracks, destination-scoped music selections and favourites, and adds channel/project/video/publication music fields. It does not delete historical videos, publications, music assets or credentials. Back up before major updates. See [docs/MIGRATION_V4.md](docs/MIGRATION_V4.md) for schema 4 and [docs/MIGRATION_V3.md](docs/MIGRATION_V3.md) for the earlier style upgrade.
 
 ---
 
