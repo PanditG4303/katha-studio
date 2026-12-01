@@ -9,15 +9,27 @@ from .models import (
     AudioAsset,
     Channel,
     Character,
+    ChannelConnection,
+    ChannelPlaybook,
+    ChannelReference,
+    ChannelStyle,
     ContentIdea,
+    ContentTemplate,
     DialogueLine,
     Episode,
     IdeationSession,
     JobRecord,
+    MusicFavorite,
+    MusicProviderSetting,
+    MusicSelection,
+    MusicTrack,
     Project,
     Publication,
+    ReferenceAnalysis,
     ReferenceStyle,
+    ReviewDecision,
     Scene,
+    ShortClip,
     SocialAccount,
     UploadJob,
     Video,
@@ -43,6 +55,19 @@ def channel_dict(db: Session, channel: Channel, include_stats: bool = True) -> d
         "typography": channel.typography or {},
         "music_preferences": channel.music_preferences,
         "accent_color": channel.accent_color,
+        "niche": channel.niche,
+        "target_audience": channel.target_audience,
+        "brand_voice": channel.brand_voice,
+        "timezone": channel.timezone,
+        "main_topic": channel.main_topic,
+        "region": channel.region,
+        "content_purpose": channel.content_purpose,
+        "content_formats": channel.content_formats or [],
+        "image_preferences": channel.image_preferences or {},
+        "publishing_defaults": channel.publishing_defaults or {},
+        "onboarding_status": channel.onboarding_status,
+        "active_playbook_id": channel.active_playbook_id,
+        "playbook_version": channel.playbook_version,
         "animation_project_path": channel.animation_project_path,
         "output_folder": channel.output_folder,
         "watch_folder": channel.watch_folder,
@@ -217,12 +242,19 @@ def character_dict(character: Character) -> dict:
 
 def project_summary(db: Session, project: Project) -> dict:
     channel = db.get(Channel, project.channel_id)
+    style = db.get(ChannelStyle, project.style_id) if project.style_id else None
     videos = db.query(Video).filter(Video.project_id == project.id).all()
     return {
         "id": project.id,
         "channel_id": project.channel_id,
         "channel_name": channel.name if channel else "",
         "channel_slug": channel.slug if channel else "",
+        "style_id": project.style_id,
+        "style_name": style.name if style else "",
+        "playbook_id": project.playbook_id,
+        "template_id": project.template_id,
+        "content_format": project.content_format,
+        "production_overrides": project.production_overrides or {},
         "title": project.title,
         "slug": project.slug,
         "category": project.category,
@@ -253,6 +285,10 @@ def project_detail(db: Session, project: Project) -> dict:
     data.update(
         {
             "idea": project.idea or {},
+            "brief": project.brief or {},
+            "plan_format": project.plan_format,
+            "long_form_plan": project.long_form_plan or {},
+            "reference_analysis_id": project.reference_analysis_id,
             "research_summary": project.research_summary,
             "sources": project.sources or [],
             "opening_hook": project.opening_hook,
@@ -277,6 +313,8 @@ def video_dict(db: Session, video: Video, compact: bool = False) -> dict:
         "channel_accent": channel.accent_color if channel else "#c88f78",
         "project_id": video.project_id,
         "project_title": project.title if project else "",
+        "style_id": video.style_id,
+        "style_name": (db.get(ChannelStyle, video.style_id).name if video.style_id and db.get(ChannelStyle, video.style_id) else ""),
         "episode_id": video.episode_id,
         "episode_title": episode.title if episode else "",
         "title": video.title,
@@ -300,6 +338,11 @@ def video_dict(db: Session, video: Video, compact: bool = False) -> dict:
         "has_video": bool(video.final_video_path and Path(video.final_video_path).exists()),
         "subtitle_path": video.subtitle_path,
         "production_status": video.production_status,
+        "video_type": video.video_type,
+        "approval_status": video.approval_status,
+        "approved_by": video.approved_by,
+        "approved_at": iso(video.approved_at),
+        "review_notes": video.review_notes,
         "youtube_status": video.youtube_status,
         "youtube_url": video.youtube_url,
         "youtube_video_id": video.youtube_video_id,
@@ -312,6 +355,9 @@ def video_dict(db: Session, video: Video, compact: bool = False) -> dict:
         "browser_account_id": video.browser_account_id,
         "platform_url": video.platform_url,
         "output_state": video.output_state,
+        "music_mix_path": video.music_mix_path,
+        "music_mix_status": video.music_mix_status,
+        "music_mix_error": video.music_mix_error,
         "file_size": video.file_size,
         "is_demo": video.is_demo,
         "archived": video.archived,
@@ -370,6 +416,15 @@ def publication_dict(publication: Publication) -> dict:
         "remote_url": publication.remote_url,
         "notes": publication.notes,
         "caption": publication.caption,
+        "connection_id": publication.connection_id,
+        "remote_id": publication.remote_id,
+        "confirmed_at": iso(publication.confirmed_at),
+        "error": publication.error,
+        "approved_by": publication.approved_by,
+        "music_selection_id": publication.music_selection_id,
+        "music_method": publication.music_method,
+        "music_status": publication.music_status,
+        "music_note": publication.music_note,
         "is_demo": publication.is_demo,
         "created_at": iso(publication.created_at),
     }
@@ -406,6 +461,7 @@ def reference_style_dict(style: ReferenceStyle) -> dict:
     return {
         "id": style.id,
         "channel_id": style.channel_id,
+        "style_id": style.style_id,
         "name": style.name,
         "source_type": style.source_type,
         "source_path": style.source_path,
@@ -414,6 +470,101 @@ def reference_style_dict(style: ReferenceStyle) -> dict:
         "analysis": style.analysis or {},
         "is_reusable": style.is_reusable,
         "created_at": iso(style.created_at),
+    }
+
+
+def channel_style_dict(style: ChannelStyle) -> dict:
+    return {
+        "id": style.id,
+        "channel_id": style.channel_id,
+        "name": style.name,
+        "slug": style.slug,
+        "description": style.description,
+        "status": style.status,
+        "is_default": style.is_default,
+        "workspace_path": style.workspace_path,
+        "output_path": style.output_path,
+        "watch_path": style.watch_path,
+        "legacy_output_path": style.legacy_output_path,
+        "visual_guide": style.visual_guide,
+        "character_bible": style.character_bible,
+        "animation_conventions": style.animation_conventions,
+        "audio_guide": style.audio_guide,
+        "agent_instructions": style.agent_instructions,
+        "references": style.references or [],
+        "render_settings": style.render_settings or {},
+        "aspect_ratio": style.aspect_ratio,
+        "resolution": style.resolution,
+        "fps": style.fps,
+        "archived": style.archived,
+        "created_at": iso(style.created_at),
+        "updated_at": iso(style.updated_at),
+    }
+
+
+def reference_analysis_dict(analysis: ReferenceAnalysis) -> dict:
+    return {
+        "id": analysis.id,
+        "channel_id": analysis.channel_id,
+        "style_id": analysis.style_id,
+        "project_id": analysis.project_id,
+        "asset_id": analysis.asset_id,
+        "source_type": analysis.source_type,
+        "source_path": analysis.source_path,
+        "source_url": analysis.source_url,
+        "name": analysis.name,
+        "status": analysis.status,
+        "progress": analysis.progress,
+        "provider": analysis.provider,
+        "model": analysis.model,
+        "metadata": analysis.metadata_json or {},
+        "transcript": analysis.transcript,
+        "analysis": analysis.analysis or {},
+        "brief": analysis.brief or {},
+        "completeness": analysis.completeness or {},
+        "failed_items": analysis.failed_items or [],
+        "error": analysis.error,
+        "job_id": analysis.job_id,
+        "created_at": iso(analysis.created_at),
+        "updated_at": iso(analysis.updated_at),
+    }
+
+
+def short_clip_dict(clip: ShortClip) -> dict:
+    return {
+        "id": clip.id,
+        "project_id": clip.project_id,
+        "episode_id": clip.episode_id,
+        "video_id": clip.video_id,
+        "title": clip.title,
+        "hook": clip.hook,
+        "start_time": clip.start_time,
+        "end_time": clip.end_time,
+        "duration": round(max(0, clip.end_time - clip.start_time), 3),
+        "narration": clip.narration,
+        "subtitles": clip.subtitles,
+        "scene_ids": clip.scene_ids or [],
+        "animation_directions": clip.animation_directions,
+        "thumbnail_path": clip.thumbnail_path,
+        "social_metadata": clip.social_metadata or {},
+        "file_path": clip.file_path,
+        "status": clip.status,
+        "error": clip.error,
+        "continuity": clip.continuity or {},
+        "created_at": iso(clip.created_at),
+    }
+
+
+def review_decision_dict(decision: ReviewDecision) -> dict:
+    return {
+        "id": decision.id,
+        "video_id": decision.video_id,
+        "decision": decision.decision,
+        "reviewer": decision.reviewer,
+        "notes": decision.notes,
+        "destinations": decision.destinations or [],
+        "scheduled_at": iso(decision.scheduled_at),
+        "created_at": iso(decision.created_at),
     }
 
 
@@ -465,4 +616,156 @@ def browser_publish_dict(publish, db: Session | None = None) -> dict:
         "finished_at": iso(publish.finished_at),
         "attempts": publish.attempts,
         "created_at": iso(publish.created_at),
+    }
+
+
+def music_track_dict(track: MusicTrack) -> dict:
+    return {
+        "id": track.id,
+        "key": f"{track.provider}:{track.provider_track_id}",
+        "provider": track.provider,
+        "provider_track_id": track.provider_track_id,
+        "title": track.title,
+        "artist": track.artist,
+        "artwork_url": track.artwork_url,
+        "preview_url": track.preview_url,
+        "source_url": track.source_url,
+        "duration": track.duration,
+        "license": track.license,
+        "license_url": track.license_url,
+        "attribution": track.attribution,
+        "genres": track.genres or [],
+        "moods": track.moods or [],
+        "tags": track.tags or [],
+        "is_free": track.is_free,
+        "commercial_use": track.commercial_use,
+        "embed_allowed": track.embed_allowed,
+        "download_allowed": track.download_allowed,
+        "native_only": track.native_only,
+        "popularity": track.popularity,
+        "metadata": track.metadata_json or {},
+        "last_fetched_at": iso(track.last_fetched_at),
+    }
+
+
+def music_selection_dict(selection: MusicSelection) -> dict:
+    return {
+        "id": selection.id,
+        "channel_id": selection.channel_id,
+        "style_id": selection.style_id,
+        "project_id": selection.project_id,
+        "video_id": selection.video_id,
+        "destination": selection.destination,
+        "provider": selection.provider,
+        "track_id": selection.track_id,
+        "provider_track_id": selection.provider_track_id,
+        "track_title": selection.track_title,
+        "artist": selection.artist,
+        "artwork_url": selection.artwork_url,
+        "preview_url": selection.preview_url,
+        "duration": selection.duration,
+        "license": selection.license,
+        "license_url": selection.license_url,
+        "attribution": selection.attribution,
+        "source_url": selection.source_url,
+        "start_time": selection.start_time,
+        "end_time": selection.end_time,
+        "volume": selection.volume,
+        "fade_in": selection.fade_in,
+        "fade_out": selection.fade_out,
+        "ducking": selection.ducking,
+        "method": selection.method,
+        "status": selection.status,
+        "audio_asset_id": selection.audio_asset_id,
+        "dialogue_line_id": selection.dialogue_line_id,
+        "native_audio_id": selection.native_audio_id,
+        "rights_note": selection.rights_note,
+        "rendered_path": selection.rendered_path,
+        "render_status": selection.render_status,
+        "render_error": selection.render_error,
+        "confirmed_at": iso(selection.confirmed_at),
+        "metadata": selection.metadata_json or {},
+        "created_at": iso(selection.created_at),
+        "updated_at": iso(selection.updated_at),
+    }
+
+
+def music_favorite_dict(favorite: MusicFavorite) -> dict:
+    return {
+        "id": favorite.id,
+        "provider": favorite.provider,
+        "provider_track_id": favorite.provider_track_id,
+        "track_id": favorite.track_id,
+        "title": favorite.title,
+        "artist": favorite.artist,
+        "artwork_url": favorite.artwork_url,
+        "preview_url": favorite.preview_url,
+        "duration": favorite.duration,
+        "license": favorite.license,
+        "license_url": favorite.license_url,
+        "metadata": favorite.metadata_json or {},
+        "created_at": iso(favorite.created_at),
+    }
+
+
+def music_provider_dict(setting: MusicProviderSetting) -> dict:
+    return {
+        "provider": setting.provider,
+        "label": setting.label,
+        "enabled": setting.enabled,
+        "status": setting.status,
+        "config": setting.config or {},
+        "last_tested_at": iso(setting.last_tested_at),
+        "last_error": setting.last_error,
+    }
+
+
+def channel_playbook_dict(playbook: ChannelPlaybook) -> dict:
+    return {
+        "id": playbook.id,
+        "channel_id": playbook.channel_id,
+        "version": playbook.version,
+        "status": playbook.status,
+        "source": playbook.source,
+        "provider": playbook.provider,
+        "model": playbook.model,
+        "data": playbook.data or {},
+        "files_path": playbook.files_path,
+        "reference_analysis_ids": playbook.reference_analysis_ids or [],
+        "limitations": playbook.limitations or [],
+        "created_at": iso(playbook.created_at),
+        "updated_at": iso(playbook.updated_at),
+    }
+
+
+def content_template_dict(template: ContentTemplate) -> dict:
+    return {
+        "id": template.id,
+        "channel_id": template.channel_id,
+        "playbook_id": template.playbook_id,
+        "format_key": template.format_key,
+        "name": template.name,
+        "version": template.version,
+        "active": template.active,
+        "source": template.source,
+        "data": template.data or {},
+        "created_at": iso(template.created_at),
+        "updated_at": iso(template.updated_at),
+    }
+
+
+def channel_reference_dict(reference: ChannelReference) -> dict:
+    return {
+        "id": reference.id,
+        "channel_id": reference.channel_id,
+        "name": reference.name,
+        "source_type": reference.source_type,
+        "source_url": reference.source_url,
+        "path": reference.path,
+        "notes": reference.notes,
+        "status": reference.status,
+        "analysis_id": reference.analysis_id,
+        "error": reference.error,
+        "created_at": iso(reference.created_at),
+        "updated_at": iso(reference.updated_at),
     }

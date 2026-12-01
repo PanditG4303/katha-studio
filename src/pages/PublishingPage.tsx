@@ -70,6 +70,7 @@ import {
   Toggle,
 } from "@/components/ui";
 import { VideoThumbnail } from "@/components/shared";
+import { ReviewQueue } from "@/components/ReviewQueue";
 import { useToast } from "@/components/Toast";
 
 const YOUTUBE_CATEGORIES = [
@@ -105,9 +106,9 @@ export function PublishingPage() {
   const navigate = useNavigate();
   const { channels, settings, dataVersion, refreshSettings } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<"youtube" | "instagram" | "activity">(() => {
+  const [tab, setTab] = useState<"review" | "youtube" | "instagram" | "activity">(() => {
     const value = searchParams.get("tab");
-    return value === "instagram" || value === "activity" ? value : "youtube";
+    return value === "instagram" || value === "activity" || value === "review" ? value : "youtube";
   });
   const [clientOpen, setClientOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(Boolean(searchParams.get("video")));
@@ -141,6 +142,7 @@ export function PublishingPage() {
       videoList.filter(
         (video) =>
           video.has_video &&
+          video.approval_status === "approved" &&
           !video.youtube_video_id &&
           !["PUBLISHED", "SCHEDULED", "ARCHIVED"].includes(video.production_status),
       ),
@@ -152,6 +154,11 @@ export function PublishingPage() {
 
   useEffect(() => {
     const videoParam = searchParams.get("video");
+    const requestedTab = searchParams.get("tab");
+    if (requestedTab === "review") {
+      setTab("review");
+      return;
+    }
     if (videoParam) {
       setUploadVideoId(Number(videoParam));
       setUploadOpen(true);
@@ -202,8 +209,8 @@ export function PublishingPage() {
     <div className="animate-float-in">
       <PageHeader
         eyebrow="Out into the world"
-        title="Publishing Manager"
-        description="Official YouTube OAuth uploads, real scheduling confirmation, and two honest Instagram paths: a prepared manual workflow or a guided, isolated browser profile. Nothing is published without your explicit confirmation."
+        title="Publishing"
+        description="Review every rendered video, approve it with verified destinations, then publish through official YouTube OAuth or a prepared Instagram workflow. Unapproved videos never publish."
         actions={
           <>
             <Button variant="secondary" icon={<RefreshCw size={14} />} onClick={() => void refreshAll()}>
@@ -221,6 +228,7 @@ export function PublishingPage() {
           value={tab}
           onChange={setTab}
           tabs={[
+            { id: "review", label: "Review queue" },
             { id: "youtube", label: "YouTube" },
             { id: "instagram", label: "Instagram", count: instagramPublications.length },
             { id: "activity", label: "Activity", count: uploads.data?.uploads.length },
@@ -239,6 +247,16 @@ export function PublishingPage() {
           <Badge tone="neutral">{accounts.length} channel{accounts.length === 1 ? "" : "s"}</Badge>
         </div>
       </div>
+
+      {tab === "review" ? (
+        <ReviewQueue
+          videoId={searchParams.get("video") ? Number(searchParams.get("video")) : null}
+          onChanged={() => {
+            void videos.reload(true);
+            void publications.reload(true);
+          }}
+        />
+      ) : null}
 
       {tab === "youtube" ? (
         <div className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
@@ -280,8 +298,8 @@ export function PublishingPage() {
 
             <Card className="p-6">
               <CardHeader
-                title="Films ready for YouTube"
-                subtitle={`${readyVideos.length} validated film${readyVideos.length === 1 ? "" : "s"} without a YouTube upload`}
+                title="Approved films ready for YouTube"
+                subtitle={`${readyVideos.length} approved film${readyVideos.length === 1 ? "" : "s"} without a YouTube upload`}
                 icon={<FileVideo size={16} />}
                 action={
                   <Button size="sm" variant="ghost" icon={<Upload size={12} />} onClick={() => openUpload(null)} disabled={!accounts.length}>
@@ -495,7 +513,7 @@ export function PublishingPage() {
               <ol className="mt-4 space-y-2.5">
                 {[
                   "Choose a finished vertical video and write the caption.",
-                  "Prepare a manual post, or open Browser Accounts and use a verified Instagram profile.",
+                  "Prepare a manual post, or open Browser Profiles and use a verified Instagram profile.",
                   "The guided browser fills the caption and file, then waits for your explicit confirmation.",
                   "Katha records success only when Instagram itself confirms the post.",
                 ].map((step, index) => (
@@ -509,7 +527,7 @@ export function PublishingPage() {
               </ol>
               <div className="mt-4 flex flex-wrap gap-1.5">
                 <Button size="sm" variant="secondary" icon={<Upload size={12} />} onClick={() => navigate("/browser")}>
-                  Open Browser Accounts
+                  Open Browser Profiles
                 </Button>
                 <Button size="sm" variant="ghost" icon={<Plus size={12} />} onClick={() => { setInstagramVideoId(null); setInstagramOpen(true); }}>
                   Prepare manual post

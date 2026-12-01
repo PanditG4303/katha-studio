@@ -43,6 +43,19 @@ class Channel(Base, TimestampMixin):
     typography: Mapped[dict] = mapped_column(JSON, default=dict)
     music_preferences: Mapped[str] = mapped_column(Text, default="")
     accent_color: Mapped[str] = mapped_column(String(20), default="#c88f78")
+    niche: Mapped[str] = mapped_column(String(200), default="")
+    target_audience: Mapped[str] = mapped_column(String(300), default="")
+    brand_voice: Mapped[str] = mapped_column(Text, default="")
+    timezone: Mapped[str] = mapped_column(String(80), default="local")
+    main_topic: Mapped[str] = mapped_column(String(200), default="")
+    region: Mapped[str] = mapped_column(String(120), default="")
+    content_purpose: Mapped[str] = mapped_column(Text, default="")
+    content_formats: Mapped[list] = mapped_column(JSON, default=list)
+    image_preferences: Mapped[dict] = mapped_column(JSON, default=dict)
+    publishing_defaults: Mapped[dict] = mapped_column(JSON, default=dict)
+    onboarding_status: Mapped[str] = mapped_column(String(40), default="basic")
+    active_playbook_id: Mapped[Optional[int]] = mapped_column(Integer)
+    playbook_version: Mapped[int] = mapped_column(Integer, default=0)
     channels_root: Mapped[Optional[str]] = mapped_column(String(1000))
     animation_project_path: Mapped[Optional[str]] = mapped_column(String(1000))
     output_folder: Mapped[Optional[str]] = mapped_column(String(1000))
@@ -60,6 +73,7 @@ class VoiceProfile(Base, TimestampMixin):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     channel_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     role: Mapped[str] = mapped_column(String(80), default="Custom")
     provider: Mapped[str] = mapped_column(String(40), default="elevenlabs")
@@ -95,6 +109,15 @@ class Project(Base, TimestampMixin):
     outro: Mapped[str] = mapped_column(Text, default="")
     cta: Mapped[str] = mapped_column(Text, default="")
     reference_style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reference_styles.id"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
+    reference_analysis_id: Mapped[Optional[int]] = mapped_column(Integer)
+    playbook_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_playbooks.id", ondelete="SET NULL"))
+    template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("content_templates.id", ondelete="SET NULL"))
+    content_format: Mapped[str] = mapped_column(String(80), default="")
+    production_overrides: Mapped[dict] = mapped_column(JSON, default=dict)
+    brief: Mapped[dict] = mapped_column(JSON, default=dict)
+    plan_format: Mapped[str] = mapped_column(String(60), default="long_form_plus_shorts")
+    long_form_plan: Mapped[dict] = mapped_column(JSON, default=dict)
     animation_style: Mapped[str] = mapped_column(Text, default="")
     production_package_path: Mapped[Optional[str]] = mapped_column(String(1000))
     animation_episode_path: Mapped[Optional[str]] = mapped_column(String(1000))
@@ -253,6 +276,7 @@ class ReferenceStyle(Base, TimestampMixin):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     channel_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     source_type: Mapped[str] = mapped_column(String(40), default="local")
     source_path: Mapped[str] = mapped_column(String(1000), default="")
@@ -268,6 +292,7 @@ class Asset(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(primary_key=True)
     channel_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
     project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
     kind: Mapped[str] = mapped_column(String(40), default="reference")
     name: Mapped[str] = mapped_column(String(300), default="")
     path: Mapped[str] = mapped_column(String(1000), nullable=False)
@@ -305,6 +330,7 @@ class Video(Base, TimestampMixin):
     channel_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"))
     project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     episode_id: Mapped[Optional[int]] = mapped_column(ForeignKey("episodes.id", ondelete="SET NULL"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     category: Mapped[str] = mapped_column(String(80), default="")
     episode_number: Mapped[int] = mapped_column(Integer, default=1)
@@ -339,6 +365,15 @@ class Video(Base, TimestampMixin):
     browser_account_id: Mapped[Optional[int]] = mapped_column(Integer)
     platform_url: Mapped[str] = mapped_column(String(1000), default="")
     output_state: Mapped[str] = mapped_column(String(40), default="")
+    music_mix_path: Mapped[Optional[str]] = mapped_column(String(1000))
+    music_mix_status: Mapped[str] = mapped_column(String(40), default="")
+    music_mix_error: Mapped[str] = mapped_column(Text, default="")
+    video_type: Mapped[str] = mapped_column(String(40), default="long_form")
+    approval_status: Mapped[str] = mapped_column(String(40), default="draft", index=True)
+    approved_by: Mapped[str] = mapped_column(String(160), default="")
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    review_notes: Mapped[str] = mapped_column(Text, default="")
+    source_short_id: Mapped[Optional[int]] = mapped_column(Integer)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -401,6 +436,15 @@ class Publication(Base, TimestampMixin):
     remote_url: Mapped[str] = mapped_column(String(1000), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
     caption: Mapped[str] = mapped_column(Text, default="")
+    connection_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_connections.id", ondelete="SET NULL"))
+    remote_id: Mapped[str] = mapped_column(String(200), default="")
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    error: Mapped[str] = mapped_column(Text, default="")
+    approved_by: Mapped[str] = mapped_column(String(160), default="")
+    music_selection_id: Mapped[Optional[int]] = mapped_column(ForeignKey("music_selections.id", ondelete="SET NULL"))
+    music_method: Mapped[str] = mapped_column(String(40), default="")
+    music_status: Mapped[str] = mapped_column(String(40), default="")
+    music_note: Mapped[str] = mapped_column(Text, default="")
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
     video: Mapped[Video] = relationship(back_populates="publications")
@@ -471,6 +515,7 @@ class AgentHandoff(Base, TimestampMixin):
     channel_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"))
     project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     episode_id: Mapped[Optional[int]] = mapped_column(ForeignKey("episodes.id", ondelete="SET NULL"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
     agent: Mapped[str] = mapped_column(String(40), default="claude_code", index=True)
     mode: Mapped[str] = mapped_column(String(40), default="prepare")
     status: Mapped[str] = mapped_column(String(40), default="prepared", index=True)
@@ -546,7 +591,7 @@ class McpServer(Base, TimestampMixin):
     config: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
-# ---------------------------------------------------------------- browser accounts
+# ---------------------------------------------------------------- browser profiles
 class BrowserAccount(Base, TimestampMixin):
     __tablename__ = "browser_accounts"
 
@@ -593,3 +638,330 @@ class BrowserPublish(Base, TimestampMixin):
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# ---------------------------------------------------------------- styles and connections
+class ChannelStyle(Base, TimestampMixin):
+    """A permanent content style / animation profile inside a channel."""
+
+    __tablename__ = "channel_styles"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "slug", name="uq_channel_style_slug"),
+        Index("ix_channel_styles_channel_default", "channel_id", "is_default"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(40), default="active")
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    workspace_path: Mapped[str] = mapped_column(String(1000), default="")
+    output_path: Mapped[str] = mapped_column(String(1000), default="")
+    watch_path: Mapped[str] = mapped_column(String(1000), default="")
+    legacy_output_path: Mapped[str] = mapped_column(String(1000), default="")
+    visual_guide: Mapped[str] = mapped_column(Text, default="")
+    character_bible: Mapped[str] = mapped_column(Text, default="")
+    animation_conventions: Mapped[str] = mapped_column(Text, default="")
+    audio_guide: Mapped[str] = mapped_column(Text, default="")
+    agent_instructions: Mapped[str] = mapped_column(Text, default="")
+    references: Mapped[list] = mapped_column(JSON, default=list)
+    render_settings: Mapped[dict] = mapped_column(JSON, default=dict)
+    aspect_ratio: Mapped[str] = mapped_column(String(20), default="16:9")
+    resolution: Mapped[str] = mapped_column(String(40), default="1920x1080")
+    fps: Mapped[int] = mapped_column(Integer, default=24)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ChannelConnection(Base, TimestampMixin):
+    """An explicit publishing destination assigned to one Katha channel."""
+
+    __tablename__ = "channel_connections"
+    __table_args__ = (
+        UniqueConstraint("connection_key", name="uq_channel_connection_key"),
+        Index("ix_channel_connections_channel_platform", "channel_id", "platform", "enabled"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
+    platform: Mapped[str] = mapped_column(String(40), default="youtube")
+    connection_key: Mapped[str] = mapped_column(String(240), nullable=False)
+    account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("social_accounts.id", ondelete="SET NULL"))
+    browser_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("browser_accounts.id", ondelete="SET NULL"))
+    display_name: Mapped[str] = mapped_column(String(300), default="")
+    remote_account_id: Mapped[str] = mapped_column(String(200), default="")
+    identity_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    visibility: Mapped[str] = mapped_column(String(40), default="private")
+    category: Mapped[str] = mapped_column(String(80), default="24")
+    playlist_id: Mapped[str] = mapped_column(String(200), default="")
+    caption_template: Mapped[str] = mapped_column(Text, default="")
+    hashtags: Mapped[list] = mapped_column(JSON, default=list)
+    schedule_preferences: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(40), default="unverified")
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+
+
+class ReferenceAnalysis(Base, TimestampMixin):
+    __tablename__ = "reference_analyses"
+    __table_args__ = (Index("ix_reference_analyses_project", "project_id", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    asset_id: Mapped[Optional[int]] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"))
+    source_type: Mapped[str] = mapped_column(String(40), default="upload")
+    source_path: Mapped[str] = mapped_column(String(1000), default="")
+    source_url: Mapped[str] = mapped_column(String(2000), default="")
+    name: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(40), default="queued", index=True)
+    progress: Mapped[float] = mapped_column(Float, default=0)
+    provider: Mapped[str] = mapped_column(String(40), default="")
+    model: Mapped[str] = mapped_column(String(200), default="")
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+    transcript: Mapped[str] = mapped_column(Text, default="")
+    analysis: Mapped[dict] = mapped_column(JSON, default=dict)
+    brief: Mapped[dict] = mapped_column(JSON, default=dict)
+    completeness: Mapped[dict] = mapped_column(JSON, default=dict)
+    failed_items: Mapped[list] = mapped_column(JSON, default=list)
+    error: Mapped[str] = mapped_column(Text, default="")
+    job_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+
+
+class ProductionStage(Base, TimestampMixin):
+    __tablename__ = "production_stages"
+    __table_args__ = (Index("ix_production_stages_project", "project_id", "stage", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    episode_id: Mapped[Optional[int]] = mapped_column(ForeignKey("episodes.id", ondelete="CASCADE"))
+    video_id: Mapped[Optional[int]] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
+    stage: Mapped[str] = mapped_column(String(60), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), default="pending", index=True)
+    progress: Mapped[float] = mapped_column(Float, default=0)
+    message: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class ShortClip(Base, TimestampMixin):
+    __tablename__ = "short_clips"
+    __table_args__ = (Index("ix_short_clips_project_status", "project_id", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    episode_id: Mapped[Optional[int]] = mapped_column(ForeignKey("episodes.id", ondelete="SET NULL"))
+    video_id: Mapped[Optional[int]] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    hook: Mapped[str] = mapped_column(Text, default="")
+    start_time: Mapped[float] = mapped_column(Float, default=0)
+    end_time: Mapped[float] = mapped_column(Float, default=0)
+    narration: Mapped[str] = mapped_column(Text, default="")
+    subtitles: Mapped[str] = mapped_column(Text, default="")
+    scene_ids: Mapped[list] = mapped_column(JSON, default=list)
+    animation_directions: Mapped[str] = mapped_column(Text, default="")
+    thumbnail_path: Mapped[Optional[str]] = mapped_column(String(1000))
+    social_metadata: Mapped[dict] = mapped_column(JSON, default=dict)
+    file_path: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[str] = mapped_column(String(40), default="planned")
+    error: Mapped[str] = mapped_column(Text, default="")
+    continuity: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ReviewDecision(Base, TimestampMixin):
+    __tablename__ = "review_decisions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True)
+    decision: Mapped[str] = mapped_column(String(40), default="pending")
+    reviewer: Mapped[str] = mapped_column(String(160), default="Local user")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    destinations: Mapped[list] = mapped_column(JSON, default=list)
+    scheduled_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+# ---------------------------------------------------------------- channel playbooks
+class ChannelPlaybook(Base, TimestampMixin):
+    """A versioned, editable channel identity and production playbook."""
+
+    __tablename__ = "channel_playbooks"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "version", name="uq_channel_playbook_version"),
+        Index("ix_channel_playbooks_channel", "channel_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(40), default="draft")
+    source: Mapped[str] = mapped_column(String(40), default="local")
+    provider: Mapped[str] = mapped_column(String(40), default="")
+    model: Mapped[str] = mapped_column(String(200), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    files_path: Mapped[str] = mapped_column(String(1000), default="")
+    reference_analysis_ids: Mapped[list] = mapped_column(JSON, default=list)
+    limitations: Mapped[list] = mapped_column(JSON, default=list)
+    applied_scope: Mapped[str] = mapped_column(String(40), default="new_only")
+    applied_project_ids: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class ContentTemplate(Base, TimestampMixin):
+    """A reusable production template for one selected content format."""
+
+    __tablename__ = "content_templates"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "format_key", "version", name="uq_content_template_version"),
+        Index("ix_content_templates_channel_active", "channel_id", "active"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
+    playbook_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_playbooks.id", ondelete="SET NULL"))
+    format_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    source: Mapped[str] = mapped_column(String(40), default="local")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ChannelReference(Base, TimestampMixin):
+    """A channel-level reference and its real analysis result."""
+
+    __tablename__ = "channel_references"
+    __table_args__ = (Index("ix_channel_references_channel", "channel_id", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(300), default="")
+    source_type: Mapped[str] = mapped_column(String(40), default="upload")
+    source_url: Mapped[str] = mapped_column(String(2000), default="")
+    path: Mapped[str] = mapped_column(String(1000), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(40), default="ready")
+    analysis_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reference_analyses.id", ondelete="SET NULL"))
+    error: Mapped[str] = mapped_column(Text, default="")
+
+
+# ---------------------------------------------------------------- online music
+class MusicProviderSetting(Base, TimestampMixin):
+    """Provider configuration. Secrets are stored by reference, never in SQLite."""
+
+    __tablename__ = "music_provider_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    label: Mapped[str] = mapped_column(String(160), default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(String(40), default="unconfigured")
+    credential_ref: Mapped[str] = mapped_column(String(200), default="")
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    last_tested_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+
+
+class MusicTrack(Base, TimestampMixin):
+    """Cached provider metadata. No copyrighted audio is stored here."""
+
+    __tablename__ = "music_tracks"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_track_id", name="uq_music_track_provider_id"),
+        Index("ix_music_tracks_provider_title", "provider", "title"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_track_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    artist: Mapped[str] = mapped_column(String(300), default="")
+    artwork_url: Mapped[str] = mapped_column(String(2000), default="")
+    preview_url: Mapped[str] = mapped_column(String(2000), default="")
+    source_url: Mapped[str] = mapped_column(String(2000), default="")
+    duration: Mapped[float] = mapped_column(Float, default=0)
+    license: Mapped[str] = mapped_column(String(160), default="")
+    license_url: Mapped[str] = mapped_column(String(1000), default="")
+    attribution: Mapped[str] = mapped_column(Text, default="")
+    genres: Mapped[list] = mapped_column(JSON, default=list)
+    moods: Mapped[list] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    is_free: Mapped[bool] = mapped_column(Boolean, default=False)
+    commercial_use: Mapped[bool] = mapped_column(Boolean, default=False)
+    embed_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    download_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    native_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    popularity: Mapped[Optional[float]] = mapped_column(Float)
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+    last_fetched_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class MusicSelection(Base, TimestampMixin):
+    """A destination-specific music decision attached to a project or video."""
+
+    __tablename__ = "music_selections"
+    __table_args__ = (
+        Index("ix_music_selections_project_destination", "project_id", "destination"),
+        Index("ix_music_selections_video_destination", "video_id", "destination"),
+        Index("ix_music_selections_channel", "channel_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
+    style_id: Mapped[Optional[int]] = mapped_column(ForeignKey("channel_styles.id", ondelete="SET NULL"))
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    video_id: Mapped[Optional[int]] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
+    destination: Mapped[str] = mapped_column(String(40), default="local")
+    provider: Mapped[str] = mapped_column(String(40), default="")
+    track_id: Mapped[Optional[int]] = mapped_column(ForeignKey("music_tracks.id", ondelete="SET NULL"))
+    provider_track_id: Mapped[str] = mapped_column(String(300), default="")
+    track_title: Mapped[str] = mapped_column(String(300), default="")
+    artist: Mapped[str] = mapped_column(String(300), default="")
+    artwork_url: Mapped[str] = mapped_column(String(2000), default="")
+    preview_url: Mapped[str] = mapped_column(String(2000), default="")
+    duration: Mapped[float] = mapped_column(Float, default=0)
+    license: Mapped[str] = mapped_column(String(160), default="")
+    license_url: Mapped[str] = mapped_column(String(1000), default="")
+    attribution: Mapped[str] = mapped_column(Text, default="")
+    source_url: Mapped[str] = mapped_column(String(2000), default="")
+    start_time: Mapped[float] = mapped_column(Float, default=0)
+    end_time: Mapped[float] = mapped_column(Float, default=0)
+    volume: Mapped[float] = mapped_column(Float, default=0.22)
+    fade_in: Mapped[float] = mapped_column(Float, default=0.8)
+    fade_out: Mapped[float] = mapped_column(Float, default=1.2)
+    ducking: Mapped[bool] = mapped_column(Boolean, default=True)
+    method: Mapped[str] = mapped_column(String(40), default="embed")
+    status: Mapped[str] = mapped_column(String(40), default="draft", index=True)
+    audio_asset_id: Mapped[Optional[int]] = mapped_column(ForeignKey("audio_assets.id", ondelete="SET NULL"))
+    dialogue_line_id: Mapped[Optional[int]] = mapped_column(ForeignKey("dialogue_lines.id", ondelete="SET NULL"))
+    native_audio_id: Mapped[str] = mapped_column(String(300), default="")
+    rights_note: Mapped[str] = mapped_column(Text, default="")
+    rendered_path: Mapped[Optional[str]] = mapped_column(String(1000))
+    render_status: Mapped[str] = mapped_column(String(40), default="")
+    render_error: Mapped[str] = mapped_column(Text, default="")
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+
+
+class MusicFavorite(Base, TimestampMixin):
+    __tablename__ = "music_favorites"
+    __table_args__ = (UniqueConstraint("provider", "provider_track_id", name="uq_music_favorite_provider_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_track_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    track_id: Mapped[Optional[int]] = mapped_column(ForeignKey("music_tracks.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(300), default="")
+    artist: Mapped[str] = mapped_column(String(300), default="")
+    artwork_url: Mapped[str] = mapped_column(String(2000), default="")
+    preview_url: Mapped[str] = mapped_column(String(2000), default="")
+    duration: Mapped[float] = mapped_column(Float, default=0)
+    license: Mapped[str] = mapped_column(String(160), default="")
+    license_url: Mapped[str] = mapped_column(String(1000), default="")
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)

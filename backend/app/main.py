@@ -12,7 +12,24 @@ from fastapi.responses import JSONResponse
 from .config import API_TOKEN, APP_NAME, APP_VERSION, DISABLE_WATCHER, config
 from .database import backup_database, init_db
 from .logging_config import configure_logging
-from .routers import agents, browser, channels, content, mcp, media, projects, publishing, skills, system, videos, voice
+from .routers import (
+    agents,
+    browser,
+    channels,
+    content,
+    mcp,
+    media,
+    music,
+    onboarding,
+    production,
+    projects,
+    publishing,
+    references,
+    skills,
+    system,
+    videos,
+    voice,
+)
 from .security import require_token
 from .services.jobs import mark_interrupted_jobs
 from .services.video_import import watcher
@@ -70,8 +87,12 @@ for router in [
     system.router,
     channels.router,
     content.router,
+    references.router,
+    onboarding.router,
     projects.router,
+    production.router,
     voice.router,
+    music.router,
     videos.router,
     publishing.router,
     media.router,

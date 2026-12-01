@@ -254,6 +254,33 @@ def run_package_job(*, job_id: int, payload: dict, progress, check_cancel) -> di
                 elif video.production_status in {"SCRIPT_READY", "AWAITING_VOICE", "VOICE_READY"}:
                     video.production_status = "AWAITING_VOICE"
         db.commit()
+        try:
+            from .production import ensure_project_stages, set_stage
+
+            ensure_project_stages(db, project)
+            set_stage(
+                db,
+                project.id,
+                "ANIMATION_PLANNING",
+                "completed",
+                progress=100,
+                message="Production package and scene timeline prepared.",
+                result={"package_path": str(package_root), "missing_audio": len(missing_audio)},
+                commit=False,
+            )
+            if not missing_audio:
+                set_stage(
+                    db,
+                    project.id,
+                    "ANIMATION_EXECUTION",
+                    "pending",
+                    progress=0,
+                    message="Ready for a real renderer. Text alone is not completion.",
+                    commit=False,
+                )
+            db.commit()
+        except Exception:
+            logger.exception("Could not update production stages after packaging")
         progress(100, "Production package ready")
         return {
             "project_id": project.id,

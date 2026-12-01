@@ -132,7 +132,7 @@ def generate_voice(payload: VoiceGenerateRequest, db: Session = Depends(get_db))
     if not project:
         raise HTTPException(404, "Project not found.")
     if payload.provider == "elevenlabs" and not credentials.has_secret("elevenlabs_api_key"):
-        raise HTTPException(400, "ElevenLabs is not connected. Add the API key in Connections & Settings.")
+        raise HTTPException(400, "ElevenLabs is not connected. Add the API key in Settings > Voice Providers.")
     if payload.voice_profile_id:
         profile = db.get(VoiceProfile, payload.voice_profile_id)
         if not profile:

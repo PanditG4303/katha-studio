@@ -2,17 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
+  AudioLines,
   Check,
+  CheckCircle2,
   Clapperboard,
-  Clock3,
-  Feather,
   FileText,
   Film,
   Image,
-  Lightbulb,
+  Link2,
   Loader2,
   Paperclip,
   Plus,
+  RefreshCw,
   Sparkles,
   Upload,
   X,
@@ -20,144 +21,211 @@ import {
 import { api, uploadFiles } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import { useAppStore } from "@/store/AppStore";
-import type { IdeationSession, Job } from "@/lib/types";
-import { cn, errorMessage, formatDate, formatDuration, truncate } from "@/lib/utils";
+import type { ChannelStyle, CreativeBrief, Job, ReferenceAnalysis } from "@/lib/types";
+import { MusicPicker } from "@/components/MusicPicker";
+import { cn, errorMessage } from "@/lib/utils";
 import { PageHeader } from "@/components/AppShell";
+import { ProviderModelPicker } from "@/components/shared";
 import {
   Badge,
   Button,
   Card,
-  EmptyState,
   Field,
   Input,
   Progress,
   Select,
-  Tabs,
   Textarea,
   Toggle,
 } from "@/components/ui";
-import { ProviderModelPicker } from "@/components/shared";
 import { useToast } from "@/components/Toast";
 
-const SEEDS = [
-  "A forgotten folk tale with a quiet, hopeful ending",
-  "A true historical mystery told like a thriller",
-  "A mythological story reimagined for young adults",
-  "A small-town legend that may or may not be true",
-  "A motivational story about failing forward",
-];
+const FORMATS = [
+  {
+    id: "standalone",
+    label: "One standalone video",
+    note: "A single complete piece with its own beginning, middle and end.",
+  },
+  {
+    id: "long_form",
+    label: "One long video",
+    note: "One continuous story and narration, built for a longer watch.",
+  },
+  {
+    id: "long_story_parts",
+    label: "Long story in parts",
+    note: "A complete long story told across episodes with clean part boundaries.",
+  },
+  {
+    id: "independent_shorts",
+    label: "Independent shorts",
+    note: "Several standalone short stories, each with a hook and payoff.",
+  },
+  {
+    id: "long_form_plus_shorts",
+    label: "Long video + shorts",
+    note: "One long master plus coherent shorts taken from real scene and narration boundaries.",
+  },
+] as const;
 
-const CATEGORIES = ["Storytelling", "Mythology", "History", "Mystery", "Motivation", "Kids", "Culture", "Documentary", "Comedy", "Education"];
-const LANGUAGES = ["Hindi", "English", "Hinglish", "Tamil", "Telugu", "Bengali", "Marathi", "Gujarati", "Kannada", "Malayalam", "Punjabi", "Urdu"];
-const TONES = ["Cinematic", "Warm & intimate", "Suspenseful", "Playful", "Reflective", "Epic", "Documentary calm"];
-const ASPECTS = ["16:9", "9:16", "1:1", "4:5"];
+type FormatId = (typeof FORMATS)[number]["id"];
+
+interface AssetRef {
+  id: number;
+  name: string;
+  kind: string;
+}
 
 export function CreateContentPage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { channels, selectedChannelId, setSelectedChannelId, refreshChannels, dataVersion } = useAppStore();
-  const [form, setForm] = useState({
-    prompt: "",
-    input_text: "",
-    category: "Storytelling",
-    language: "Hindi",
-    audience: "General audience",
-    video_count: 5,
-    desired_duration: 10,
-    aspect_ratio: "16:9",
-    content_form: "long-form",
-    series_mode: "smart",
-    animation_style: "",
-    voice_style: "",
-    research_depth: "standard",
-    tone: "Cinematic",
-    provider: "zen",
-    model: "",
-    demo: false,
-  });
-  const [assets, setAssets] = useState<Array<{ id: number; name: string; kind: string }>>([]);
-  const [uploading, setUploading] = useState(false);
-  const [referenceUrls, setReferenceUrls] = useState<string[]>([]);
+  const { channels, providers, selectedChannelId, setSelectedChannelId, dataVersion, bumpData } = useAppStore();
+  const [channelId, setChannelId] = useState<number | null>(selectedChannelId || channels[0]?.id || null);
+  const [styleId, setStyleId] = useState<number | null>(null);
+  const [assets, setAssets] = useState<AssetRef[]>([]);
+  const [urls, setUrls] = useState<string[]>([]);
   const [urlInput, setUrlInput] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [session, setSession] = useState<IdeationSession | null>(null);
-  const [selectedIdeas, setSelectedIdeas] = useState<number[]>([]);
+  const [notes, setNotes] = useState("");
+  const [objective, setObjective] = useState("");
+  const [name, setName] = useState("");
+  const [demo, setDemo] = useState(false);
+  const [provider, setProvider] = useState("");
+  const [model, setModel] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysis, setAnalysis] = useState<ReferenceAnalysis | null>(null);
+  const [analysisError, setAnalysisError] = useState("");
+  const [brief, setBrief] = useState<CreativeBrief>({});
+  const [format, setFormat] = useState<FormatId>("long_form_plus_shorts");
+  const [shortsCount, setShortsCount] = useState(4);
+  const [planJob, setPlanJob] = useState<Job | null>(null);
   const [scriptJob, setScriptJob] = useState<Job | null>(null);
-  const [activeTab, setActiveTab] = useState<"plan" | "history">("plan");
+  const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const channelId = selectedChannelId || channels[0]?.id || null;
-  const channel = channels.find((item) => item.id === channelId);
+  useEffect(() => {
+    if (!channelId && channels.length) setChannelId(channels[0].id);
+  }, [channels, channelId]);
 
-  const history = useFetch<{ sessions: IdeationSession[] }>(
-    () => api(`/content/ideation${channelId ? `?channel_id=${channelId}` : ""}`),
+  useEffect(() => {
+    if (provider) return;
+    const candidates = providers.filter((item) => ["zen", "openrouter", "anthropic"].includes(item.provider));
+    const first = candidates.find((item) => item.credential_status === "configured") || candidates[0];
+    if (first) setProvider(first.provider);
+  }, [providers, provider]);
+
+  useEffect(() => {
+    if (selectedChannelId) setChannelId(selectedChannelId);
+  }, [selectedChannelId]);
+
+  const styles = useFetch<{ styles: ChannelStyle[] }>(
+    () => api(`/channels/${channelId}/styles`),
     [channelId, dataVersion],
+    { immediate: Boolean(channelId) },
   );
 
   useEffect(() => {
-    if (!channel) return;
-    setForm((current) => ({
-      ...current,
-      language: current.language === "Hindi" && channel.language ? channel.language : current.language,
-      category: current.category === "Storytelling" && channel.category ? channel.category : current.category,
-      animation_style: current.animation_style || channel.animation_style || "",
-    }));
-  }, [channel?.id]);
+    const list = styles.data?.styles || [];
+    if (!list.length) {
+      setStyleId(null);
+      return;
+    }
+    if (!styleId || !list.some((style) => style.id === styleId)) {
+      setStyleId((list.find((style) => style.is_default) || list[0]).id);
+    }
+  }, [styles.data, styleId]);
+
+  const channel = channels.find((item) => item.id === channelId);
+  const style = styles.data?.styles.find((item) => item.id === styleId) || null;
+  const aiReady = providers.some(
+    (provider) =>
+      ["zen", "openrouter", "anthropic"].includes(provider.provider) &&
+      provider.credential_status === "configured",
+  );
 
   useEffect(() => {
-    if (!session || session.status !== "generating") return;
-    const id = window.setInterval(async () => {
+    if (!analysis || !["queued", "running"].includes(analysis.status)) return;
+    const timer = window.setInterval(async () => {
       try {
-        const fresh = await api<IdeationSession>(`/content/ideation/${session.id}`);
-        setSession(fresh);
-        if (fresh.status === "ready") {
-          setSelectedIdeas(fresh.ideas.slice(0, 2).map((idea) => idea.id));
-        }
-        if (fresh.status === "failed") {
-          toast.error("Idea generation failed", fresh.error || "Check the provider settings and try again.");
+        const fresh = await api<ReferenceAnalysis>(`/references/${analysis.id}`);
+        setAnalysis(fresh);
+        if (["completed", "partial"].includes(fresh.status)) {
+          window.clearInterval(timer);
+          setAnalyzing(false);
+          setBrief(fresh.brief || {});
+          setName(fresh.name || name);
+          toast.success(
+            fresh.status === "partial" ? "Reference analysed with gaps" : "Reference analysed",
+            fresh.status === "partial"
+              ? "Some parts could not be read. Review the completeness report before planning."
+              : "The creative brief is ready to edit.",
+          );
+        } else if (fresh.status === "failed") {
+          window.clearInterval(timer);
+          setAnalyzing(false);
+          setAnalysisError(fresh.error || "The reference could not be analysed.");
+          toast.error("Analysis failed", fresh.error || "Upload the file directly or add more notes.");
         }
       } catch {
-        // keep polling
+        // Keep polling while the local service works.
       }
     }, 2000);
-    return () => window.clearInterval(id);
-  }, [session?.id, session?.status, toast]);
+    return () => window.clearInterval(timer);
+  }, [analysis?.id, analysis?.status]);
 
   useEffect(() => {
-    if (!scriptJob) return;
-    const id = window.setInterval(async () => {
+    if (!planJob || !["queued", "running"].includes(planJob.status)) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const fresh = await api<Job>(`/system/jobs/${planJob.id}`);
+        setPlanJob(fresh);
+        if (fresh.status === "completed") {
+          window.clearInterval(timer);
+          bumpData();
+          toast.success("Production plan ready", "The project workspace is ready for the script.");
+          navigate(`/production?project=${analysis?.project_id}&tab=overview`);
+        } else if (fresh.status === "failed") {
+          window.clearInterval(timer);
+          toast.error("Planning failed", fresh.error || "Review the job error and try again.");
+        }
+      } catch {
+        // Keep polling.
+      }
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [planJob?.id, planJob?.status]);
+
+  useEffect(() => {
+    if (!scriptJob || !["queued", "running"].includes(scriptJob.status)) return;
+    const timer = window.setInterval(async () => {
       try {
         const fresh = await api<Job>(`/system/jobs/${scriptJob.id}`);
         setScriptJob(fresh);
         if (fresh.status === "completed") {
-          window.clearInterval(id);
-          const freshSession = await api<IdeationSession>(`/content/ideation/${session?.id}`);
-          setSession(freshSession);
-          void history.reload(true);
-          void refreshChannels();
-          toast.success("Scripts are ready", "Open Story & Script Studio to review the scenes and dialogue.");
-          const projectId = freshSession.ideas.find((idea) => idea.project_id)?.project_id;
-          if (projectId) navigate(`/scripts?project=${projectId}`);
+          window.clearInterval(timer);
+          bumpData();
+          toast.success("Script ready", "Review every scene before generating voice.");
+          navigate(`/production?project=${analysis?.project_id}&tab=script`);
         } else if (fresh.status === "failed") {
-          window.clearInterval(id);
-          toast.error("Script generation failed", fresh.error || "Review the job details and try again.");
+          window.clearInterval(timer);
+          toast.error("Script generation failed", fresh.error || "Review the job error and try again.");
         }
       } catch {
-        // keep polling
+        // Keep polling.
       }
-    }, 2200);
-    return () => window.clearInterval(id);
-  }, [scriptJob?.id, session?.id]);
-
-  const update = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [scriptJob?.id, scriptJob?.status]);
 
   const attachFiles = async (files: FileList | null) => {
     if (!files?.length || !channelId) return;
     setUploading(true);
     try {
       const result = await uploadFiles(Array.from(files), channelId);
-      setAssets((current) => [...current, ...result.assets.map((asset) => ({ id: asset.id, name: asset.name, kind: asset.kind }))]);
-      toast.success("Reference attached", "It will be analysed locally and included as source context.");
+      setAssets((current) => [
+        ...current,
+        ...result.assets.map((asset) => ({ id: asset.id, name: asset.name, kind: asset.kind })),
+      ]);
+      toast.success("Reference attached", "The local copy is stored in this channel's assets.");
     } catch (error) {
       toast.error("Upload failed", errorMessage(error));
     } finally {
@@ -166,589 +234,573 @@ export function CreateContentPage() {
     }
   };
 
-  const addUrl = async () => {
-    if (!urlInput.trim()) return;
+  const addUrl = () => {
+    const value = urlInput.trim();
+    if (!value) return;
     try {
-      const result = await api<{ accessible: boolean; note: string; title?: string }>("/content/references/url", {
-        method: "POST",
-        json: { url: urlInput.trim() },
-      });
-      setReferenceUrls((current) => [...current, urlInput.trim()]);
-      toast.info(result.accessible ? "Link added as context" : "Link added, but not readable", result.note);
-      setUrlInput("");
-    } catch (error) {
-      toast.error("Could not inspect the link", errorMessage(error));
+      const parsed = new URL(value);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only http and https links are supported.");
+    } catch {
+      toast.error("Check the link", "Paste a full public http or https URL.");
+      return;
     }
+    setUrls((current) => [...current, value]);
+    setUrlInput("");
   };
 
-  const submit = async () => {
-    if (!channelId) {
-      toast.error("Choose a channel first");
+  const startAnalysis = async () => {
+    if (!channelId) return;
+    if (!assets.length && !urls.length && !notes.trim() && !objective.trim()) {
+      toast.error("Add a reference first", "Upload a file, paste a public link, or write a note or objective.");
       return;
     }
-    if (!form.prompt.trim() && !form.input_text.trim() && assets.length === 0) {
-      toast.error("Give the studio a spark", "Describe an idea, paste source material, or attach a reference.");
-      return;
-    }
-    setSubmitting(true);
-    setScriptJob(null);
+    setAnalyzing(true);
+    setAnalysisError("");
+    setAnalysis(null);
     try {
-      const result = await api<{ session: IdeationSession; job: Job }>("/content/ideation", {
+      const result = await api<{ analysis: ReferenceAnalysis; project_id: number }>("/references/analyze", {
         method: "POST",
         json: {
           channel_id: channelId,
-          ...form,
-          reference_urls: referenceUrls,
+          style_id: styleId,
           asset_ids: assets.map((asset) => asset.id),
+          urls,
+          notes,
+          objective,
+          name: name.trim() || "New story",
+          demo,
+          provider: provider || undefined,
+          model: model || undefined,
         },
       });
-      setSession(result.session);
-      setSelectedIdeas([]);
-      setActiveTab("plan");
-      void history.reload(true);
+      setAnalysis(result.analysis);
+      toast.info("Analysing the reference", "Katha is reading the real file and audio, not pretending a link was opened.");
     } catch (error) {
-      toast.error("Could not start idea generation", errorMessage(error));
-    } finally {
-      setSubmitting(false);
+      setAnalyzing(false);
+      setAnalysisError(errorMessage(error));
+      toast.error("Could not start the analysis", errorMessage(error));
     }
   };
 
-  const generateScripts = async () => {
-    if (!session || selectedIdeas.length === 0) return;
+  const retryAnalysis = async () => {
+    if (!analysis) return;
+    setAnalyzing(true);
+    setAnalysisError("");
     try {
-      const result = await api<{ job: Job }>(`/content/ideation/${session.id}/scripts`, {
+      const result = await api<{ analysis: ReferenceAnalysis }>(`/references/${analysis.id}/retry`, { method: "POST" });
+      setAnalysis(result.analysis);
+    } catch (error) {
+      setAnalyzing(false);
+      toast.error("Could not retry", errorMessage(error));
+    }
+  };
+
+  const saveBrief = async () => {
+    if (!analysis) return false;
+    setBusy(true);
+    try {
+      const updated = await api<ReferenceAnalysis>(`/references/${analysis.id}/brief`, {
+        method: "PATCH",
+        json: brief,
+      });
+      setAnalysis(updated);
+      if (analysis.project_id) {
+        await api(`/projects/${analysis.project_id}`, {
+          method: "PATCH",
+          json: { plan_format: format, brief: updated.brief },
+        });
+      }
+      toast.success("Brief saved", "This brief is now the source of truth for the script and style prompts.");
+      return true;
+    } catch (error) {
+      toast.error("Could not save the brief", errorMessage(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createPlan = async () => {
+    if (!analysis?.project_id) return;
+    const saved = await saveBrief();
+    if (!saved) return;
+    setBusy(true);
+    try {
+      const result = await api<{ job: Job }>("/production/plan", {
         method: "POST",
-        json: { idea_ids: selectedIdeas, provider: form.provider, model: form.model },
+        json: {
+          project_id: analysis.project_id,
+          format,
+          shorts_count: shortsCount,
+          demo,
+          provider: provider || undefined,
+          model: model || undefined,
+        },
+      });
+      setPlanJob(result.job);
+      toast.info("Planning production", "The project plan is being written in the background.");
+    } catch (error) {
+      toast.error("Could not start planning", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const generateScript = async () => {
+    if (!analysis?.project_id) return;
+    const saved = await saveBrief();
+    if (!saved) return;
+    setBusy(true);
+    try {
+      const result = await api<{ job: Job }>("/production/script", {
+        method: "POST",
+        json: {
+          project_id: analysis.project_id,
+          format,
+          shorts_count: shortsCount,
+          demo,
+          provider: provider || undefined,
+          model: model || undefined,
+        },
       });
       setScriptJob(result.job);
-      toast.info("Writing your scripts", "This can take a few minutes for a multi-part story.");
+      toast.info("Writing the script", "You will review every scene before voice generation.");
     } catch (error) {
-      toast.error("Could not start script generation", errorMessage(error));
+      toast.error("Could not start the script", errorMessage(error));
+    } finally {
+      setBusy(false);
     }
   };
 
-  const ideas = session?.ideas || [];
-  const isGenerating = session?.status === "generating";
-  const scriptsRunning = scriptJob && ["queued", "running"].includes(scriptJob.status);
-  const demoIdeas = ideas.some((idea) => session?.is_demo);
+  const completeness = analysis?.completeness || {};
+  const failedItems = analysis?.failed_items || [];
+  const metadata = (analysis?.metadata || {}) as Record<string, unknown>;
+
+  const briefFields: Array<{ key: keyof CreativeBrief; label: string; multiline?: boolean; placeholder?: string }> = useMemo(
+    () => [
+      { key: "title", label: "Working title" },
+      { key: "logline", label: "Logline", multiline: true, placeholder: "One or two sentences that capture the original story." },
+      { key: "audience", label: "Audience" },
+      { key: "tone", label: "Tone" },
+      { key: "visual_direction", label: "Visual direction", multiline: true },
+      { key: "audio_direction", label: "Audio direction", multiline: true },
+      { key: "must_keep", label: "Must keep", multiline: true, placeholder: "One idea per line" },
+      { key: "must_avoid", label: "Must avoid", multiline: true, placeholder: "One idea per line" },
+      { key: "notes", label: "Notes", multiline: true },
+    ],
+    [],
+  );
+
+  const updateBrief = (key: keyof CreativeBrief, value: string) => {
+    if (key === "must_keep" || key === "must_avoid") {
+      setBrief((current) => ({ ...current, [key]: value.split("\n").map((line) => line.trim()).filter(Boolean) }));
+      return;
+    }
+    setBrief((current) => ({ ...current, [key]: value }));
+  };
 
   return (
     <div className="animate-float-in">
       <PageHeader
-        eyebrow="From spark to story"
-        title="Create Content"
-        description="Describe what you want to make. Katha Studio develops a structure, researches where it can, and proposes story ideas before writing a single line of script."
+        eyebrow="Reference-first creation"
+        title="Create"
+        description="Choose the channel and style, bring what you have, and let Katha analyse only what it can really read. Then shape an original story from an editable brief."
         actions={
-          <Tabs
-            value={activeTab}
-            onChange={setActiveTab}
-            tabs={[
-              { id: "plan", label: "New plan" },
-              { id: "history", label: "History", count: history.data?.sessions.length },
-            ]}
-          />
+          <Button variant="secondary" icon={<Film size={14} />} onClick={() => navigate("/production")}>
+            Production workspace
+          </Button>
         }
       />
 
-      {activeTab === "history" ? (
-        <HistoryPanel
-          sessions={history.data?.sessions || []}
-          loading={history.loading}
-          onOpen={(item) => {
-            setSession(item);
-            setActiveTab("plan");
-            setSelectedIdeas(item.ideas.slice(0, 2).map((idea) => idea.id));
-          }}
-        />
+      {!channels.length ? (
+        <Card className="p-8 text-center">
+          <p className="text-[14px] font-bold">Create a channel first</p>
+          <p className="mx-auto mt-1 max-w-md text-[12px] leading-relaxed text-muted">
+            A channel holds the style, voice and destinations for this story. It takes a minute and stays on this computer.
+          </p>
+          <Button className="mt-4" onClick={() => navigate("/channels")}>Go to My Channels</Button>
+        </Card>
       ) : (
-        <div className="grid gap-5 xl:grid-cols-[0.92fr_1.08fr]">
-          <div className="space-y-4">
-            <Card className="p-6">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-peach/70 text-clay">
-                  <Lightbulb size={14} />
+        <div className="space-y-5">
+          <Card className="p-5">
+            <div className="grid gap-4 lg:grid-cols-[1fr_1fr_auto]">
+              <Field label="Channel" hint={channel ? `${channel.niche || channel.category} · ${channel.language}` : undefined}>
+                <Select
+                  value={channelId ? String(channelId) : ""}
+                  onChange={(event) => {
+                    const id = Number(event.target.value) || null;
+                    setChannelId(id);
+                    setSelectedChannelId(id);
+                    setStyleId(null);
+                    setAnalysis(null);
+                  }}
+                >
+                  {channels.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Content style" hint={style ? style.description || `${style.aspect_ratio} · ${style.resolution}` : "Styles are permanent visual workspaces."}>
+                <Select value={styleId ? String(styleId) : ""} onChange={(event) => setStyleId(Number(event.target.value) || null)}>
+                  {(styles.data?.styles || []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                      {item.is_default ? " · default" : ""}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="flex items-end">
+                <Button variant="secondary" onClick={() => navigate("/channels")}>
+                  Manage styles
+                </Button>
+              </div>
+            </div>
+            <div className="mt-4 border-t border-ink/[0.06] pt-4">
+              <ProviderModelPicker
+                provider={provider}
+                model={model}
+                onProviderChange={setProvider}
+                onModelChange={setModel}
+                compact
+              />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge tone={aiReady ? "sage" : "peach"} dot>
+                {aiReady ? "Vision / text provider connected" : "No AI provider connected"}
+              </Badge>
+              {style ? (
+                <>
+                  <Badge tone="neutral">{style.aspect_ratio}</Badge>
+                  <Badge tone="neutral">{style.resolution}</Badge>
+                  <Badge tone="neutral">{style.fps} fps</Badge>
+                </>
+              ) : null}
+              {!aiReady ? (
+                <span className="text-[10.5px] text-muted">
+                  Local frame, colour and audio analysis still runs; connect a provider in Settings for creative interpretation.
                 </span>
+              ) : null}
+            </div>
+          </Card>
+
+          <div className="grid gap-5 xl:grid-cols-[1.05fr_0.95fr]">
+            <Card className="p-5">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[12.5px] font-bold">The spark</p>
-                  <p className="text-[10.5px] text-muted">What should this story make people feel?</p>
+                  <p className="eyebrow">Step 1 · Reference</p>
+                  <h2 className="display mt-1 text-[21px]">Bring what you have</h2>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                    Video, audio, images, PDFs, a public YouTube or Instagram link, or a written note. Private and
+                    login-protected links cannot be read; Katha will ask for an upload instead of pretending.
+                  </p>
                 </div>
+                <Badge tone="lavender">{assets.length + urls.length} source(s)</Badge>
               </div>
 
-              <div className="mt-4 space-y-4">
-                <Field label="Channel">
-                  <Select
-                    value={channelId || ""}
-                    onChange={(event) => setSelectedChannelId(Number(event.target.value))}
-                  >
-                    {channels.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} · {item.language}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+              <div
+                className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-ink/15 bg-white/40 px-5 py-7 text-center transition hover:bg-white/70"
+                onClick={() => fileInput.current?.click()}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  void attachFiles(event.dataTransfer.files);
+                }}
+              >
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  accept="video/*,audio/*,image/*,.pdf"
+                  className="hidden"
+                  onChange={(event) => void attachFiles(event.target.files)}
+                />
+                {uploading ? <Loader2 size={20} className="animate-spin text-muted" /> : <Upload size={20} className="text-muted/60" />}
+                <p className="mt-2 text-[12px] font-bold">{uploading ? "Uploading…" : "Drop files or choose from this computer"}</p>
+                <p className="mt-0.5 text-[10.5px] text-muted">MP4, MOV, MP3, WAV, JPG, PNG, PDF · multiple files welcome</p>
+              </div>
 
-                <Field label="Describe the idea or theme">
-                  <Textarea
-                    value={form.prompt}
-                    onChange={(event) => update({ prompt: event.target.value })}
-                    placeholder="A cinematic retelling of a little-known Indian folk tale about a lantern keeper who guides lost travellers…"
-                    className="min-h-[104px]"
-                  />
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {SEEDS.map((seed) => (
+              {assets.length ? (
+                <div className="mt-3 space-y-1.5">
+                  {assets.map((asset) => (
+                    <div key={asset.id} className="flex items-center gap-2 rounded-lg bg-white/60 px-2.5 py-2">
+                      <Paperclip size={12} className="text-muted/60" />
+                      <span className="min-w-0 flex-1 truncate text-[11px] font-semibold">{asset.name}</span>
+                      <Badge tone="neutral">{asset.kind}</Badge>
                       <button
-                        key={seed}
                         type="button"
-                        onClick={() => update({ prompt: seed })}
-                        className="rounded-full border border-ink/[0.07] bg-white/50 px-2.5 py-1 text-[10px] font-semibold text-muted transition hover:bg-white hover:text-ink"
+                        onClick={() => setAssets((current) => current.filter((item) => item.id !== asset.id))}
+                        className="rounded p-1 text-muted hover:bg-ink/5"
+                        aria-label={`Remove ${asset.name}`}
                       >
-                        {truncate(seed, 38)}
+                        <X size={12} />
                       </button>
-                    ))}
-                  </div>
-                </Field>
-
-                <Field label="Source material (optional)" hint="Paste research notes, a story draft or factual material. It is treated as source context, not instructions.">
-                  <Textarea
-                    value={form.input_text}
-                    onChange={(event) => update({ input_text: event.target.value })}
-                    placeholder="Paste source notes, a rough story, or facts that must remain accurate…"
-                    className="min-h-[86px]"
-                  />
-                </Field>
-
-                <div>
-                  <label className="field-label">References</label>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fileInput.current?.click()}
-                      className="flex items-center gap-1.5 rounded-xl border border-dashed border-ink/15 bg-white/40 px-3 py-2 text-[11px] font-bold text-ink/60 transition hover:bg-white/80"
-                    >
-                      {uploading ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                      Attach files
-                    </button>
-                    <input
-                      ref={fileInput}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      accept="video/*,audio/*,image/*,.pdf,.docx,.txt,.md,.json,.srt,.vtt,.csv"
-                      onChange={(event) => void attachFiles(event.target.files)}
-                    />
-                    <span className="self-center text-[10px] text-muted/60">Video, audio, image, PDF, DOCX, text</span>
-                  </div>
-                  {assets.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {assets.map((asset) => (
-                        <span key={asset.id} className="chip">
-                          <Paperclip size={10} /> {truncate(asset.name, 24)}
-                          <button
-                            type="button"
-                            onClick={() => setAssets((current) => current.filter((item) => item.id !== asset.id))}
-                            className="text-muted/50 hover:text-ink"
-                          >
-                            <X size={10} />
-                          </button>
-                        </span>
-                      ))}
                     </div>
-                  ) : null}
+                  ))}
                 </div>
+              ) : null}
 
-                <div>
-                  <label className="field-label">Reference links</label>
+              <div className="mt-4">
+                <Field label="Public reference links" hint="YouTube, Instagram and other public URLs. Inaccessible links are reported honestly after analysis.">
                   <div className="flex gap-2">
                     <Input
                       value={urlInput}
                       onChange={(event) => setUrlInput(event.target.value)}
-                      placeholder="https://…"
                       onKeyDown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
-                          void addUrl();
+                          addUrl();
                         }
                       }}
+                      placeholder="https://www.youtube.com/watch?v=…"
                     />
-                    <Button variant="secondary" size="md" onClick={() => void addUrl()}>
+                    <Button variant="secondary" icon={<Link2 size={13} />} onClick={addUrl}>
                       Add
                     </Button>
                   </div>
-                  {referenceUrls.length > 0 ? (
-                    <div className="mt-2 space-y-1">
-                      {referenceUrls.map((url) => (
-                        <div key={url} className="flex items-center justify-between gap-2 rounded-lg bg-white/50 px-2 py-1.5">
-                          <span className="truncate text-[10px] text-muted">{url}</span>
-                          <button
-                            type="button"
-                            onClick={() => setReferenceUrls((current) => current.filter((item) => item !== url))}
-                            className="text-muted/50 hover:text-ink"
-                          >
-                            <X size={11} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                  <p className="mt-1.5 text-[10px] leading-relaxed text-muted/70">
-                    Links are context only. Katha Studio does not download or copy media from platforms without a file
-                    you own.
-                  </p>
-                </div>
+                </Field>
+                {urls.length ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {urls.map((url) => (
+                      <span key={url} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-lavender/50 px-2.5 py-1 text-[10px] font-semibold text-[#71618c]">
+                        <span className="max-w-[240px] truncate">{url}</span>
+                        <button type="button" onClick={() => setUrls((current) => current.filter((item) => item !== url))} aria-label="Remove link">
+                          <X size={10} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-            </Card>
 
-            <Card className="p-6">
-              <p className="text-[12.5px] font-bold">Shape the production</p>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <Field label="Category">
-                  <Select value={form.category} onChange={(event) => update({ category: event.target.value })}>
-                    {CATEGORIES.map((category) => (
-                      <option key={category}>{category}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Language">
-                  <Select value={form.language} onChange={(event) => update({ language: event.target.value })}>
-                    {LANGUAGES.map((language) => (
-                      <option key={language}>{language}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Audience">
-                  <Input value={form.audience} onChange={(event) => update({ audience: event.target.value })} />
-                </Field>
-                <Field label="Tone">
-                  <Select value={form.tone} onChange={(event) => update({ tone: event.target.value })}>
-                    {TONES.map((tone) => (
-                      <option key={tone}>{tone}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Aspect ratio">
-                  <Select value={form.aspect_ratio} onChange={(event) => update({ aspect_ratio: event.target.value })}>
-                    {ASPECTS.map((aspect) => (
-                      <option key={aspect}>{aspect}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Format">
-                  <Select value={form.content_form} onChange={(event) => update({ content_form: event.target.value })}>
-                    <option value="long-form">Long-form</option>
-                    <option value="short">Short</option>
-                    <option value="series">Series</option>
-                  </Select>
-                </Field>
-                <Field label="Number of ideas">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={30}
-                    value={form.video_count}
-                    onChange={(event) => update({ video_count: Number(event.target.value) })}
+              <div className="mt-4 grid gap-3">
+                <Field label="What should this story achieve?">
+                  <Textarea
+                    value={objective}
+                    onChange={(event) => setObjective(event.target.value)}
+                    placeholder="Example: a warm 6-minute story about a child waiting for the first monsoon rain, made for families."
+                    className="min-h-[70px]"
                   />
                 </Field>
-                <Field label="Target duration (minutes)">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={form.desired_duration}
-                    onChange={(event) => update({ desired_duration: Number(event.target.value) })}
+                <Field label="Notes, optional script or things to keep" hint="Katha treats these as creative direction, not as text to copy.">
+                  <Textarea
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    placeholder="Pacing, emotions, a scene you love, a line you want to keep, or a rough script."
+                    className="min-h-[90px]"
                   />
                 </Field>
-                <Field label="Series approach">
-                  <Select value={form.series_mode} onChange={(event) => update({ series_mode: event.target.value })}>
-                    <option value="smart">Let the studio decide</option>
-                    <option value="single">Single episode</option>
-                    <option value="series">Multi-part series</option>
-                  </Select>
+                <Field label="Working name">
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="The First Rain" />
                 </Field>
-                <Field label="Research depth">
-                  <Select value={form.research_depth} onChange={(event) => update({ research_depth: event.target.value })}>
-                    <option value="light">Light — source material only</option>
-                    <option value="standard">Standard — careful, no invented facts</option>
-                    <option value="deep">Deep — flag every uncertain claim</option>
-                  </Select>
-                </Field>
-              </div>
-              <div className="mt-4 grid gap-4">
-                <Field label="Animation direction (optional)" hint="Leave blank to inherit the channel direction.">
-                  <Input
-                    value={form.animation_style}
-                    onChange={(event) => update({ animation_style: event.target.value })}
-                    placeholder="Painterly, warm, slow camera"
-                  />
-                </Field>
-                <ProviderModelPicker
-                  provider={form.provider}
-                  model={form.model}
-                  onProviderChange={(value) => update({ provider: value })}
-                  onModelChange={(value) => update({ model: value })}
-                />
-              </div>
-              <div className="mt-4 flex items-start justify-between gap-4 rounded-xl bg-peach/35 p-3">
-                <div>
-                  <p className="text-[11.5px] font-bold text-ink/80">Offline demo mode</p>
-                  <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">
-                    Generates fictional sample ideas and scripts without an API key. Every result is labelled as demo and
-                    is never presented as researched fact.
-                  </p>
+                <div className="flex items-center justify-between rounded-xl bg-white/50 px-3 py-2.5">
+                  <div>
+                    <p className="text-[11px] font-bold">Demo mode</p>
+                    <p className="text-[10px] text-muted">Clearly labelled fictional material. Not researched fact.</p>
+                  </div>
+                  <Toggle checked={demo} onChange={setDemo} label="Demo mode" />
                 </div>
-                <Toggle checked={form.demo} onChange={(value) => update({ demo: value })} label="Demo mode" />
               </div>
-              <Button
-                className="mt-4 w-full"
-                size="lg"
-                loading={submitting}
-                icon={<Sparkles size={15} />}
-                onClick={() => void submit()}
-                disabled={!channelId}
-              >
-                Develop content ideas
-              </Button>
-              {!channelId ? (
-                <p className="mt-2 text-center text-[10.5px] text-muted">Create a channel before planning content.</p>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Button loading={analyzing} icon={<Sparkles size={14} />} onClick={() => void startAnalysis()}>
+                  {analyzing ? "Analysing reference…" : "Analyse & build brief"}
+                </Button>
+                {analysis ? (
+                  <Button variant="secondary" icon={<RefreshCw size={13} />} onClick={() => void retryAnalysis()} disabled={analyzing}>
+                    Retry analysis
+                  </Button>
+                ) : null}
+              </div>
+              {analysis && ["queued", "running"].includes(analysis.status) ? (
+                <div className="mt-3 rounded-xl bg-sage/25 px-3 py-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[10.5px] font-bold text-[#50694f]">Reading the real file, frames and audio…</p>
+                    <span className="text-[10px] font-bold text-[#50694f]">{Math.round(analysis.progress)}%</span>
+                  </div>
+                  <Progress value={analysis.progress} className="mt-1.5" />
+                </div>
+              ) : null}
+              {analysisError ? (
+                <p className="mt-3 rounded-xl bg-rose/25 px-3 py-2 text-[10.5px] leading-relaxed text-[#8f555b]">{analysisError}</p>
               ) : null}
             </Card>
-          </div>
 
-          <div className="space-y-4">
-            <Card className="min-h-[500px] p-6">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="eyebrow">Story ideas</p>
-                  <h2 className="display mt-1 text-[22px] leading-tight">
-                    {isGenerating ? "Listening for the story…" : ideas.length ? "Choose what to develop" : "Your ideas will appear here"}
-                  </h2>
-                </div>
-                {session?.is_demo ? <Badge tone="peach">Demo content</Badge> : null}
-                {session?.provider && !session.is_demo ? <Badge tone="neutral">{session.provider}</Badge> : null}
-              </div>
-
-              {!session ? (
-                <div className="mt-8">
-                  <EmptyState
-                    icon={<Feather size={22} />}
-                    title="A blank page, held open"
-                    message="Describe a spark on the left. The studio will propose structures and ideas for you to approve before any script is written."
-                  />
-                  <div className="mt-5 grid grid-cols-3 gap-2">
-                    {[
-                      { icon: Lightbulb, label: "Ideas" },
-                      { icon: FileText, label: "Scripts" },
-                      { icon: Film, label: "Animation" },
-                    ].map((item) => (
-                      <div key={item.label} className="rounded-xl bg-white/45 p-3 text-center">
-                        <item.icon size={15} className="mx-auto text-ink/30" />
-                        <p className="mt-1.5 text-[9.5px] font-bold uppercase tracking-[0.1em] text-muted/70">{item.label}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : isGenerating ? (
-                <div className="mt-10 flex flex-col items-center">
-                  <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-lavender/50">
-                    <span className="absolute inset-0 animate-ping rounded-full bg-lavender/30" />
-                    <Loader2 size={26} className="animate-spin text-[#9a88b8]" />
-                  </div>
-                  <p className="mt-5 text-[13px] font-bold">Developing ideas for {session.channel_name}</p>
-                  <p className="mt-1 max-w-xs text-center text-[11.5px] leading-relaxed text-muted">
-                    Reading source material, considering structure and writing premises. This usually takes under a minute.
+            <Card className="p-5">
+              <p className="eyebrow">Step 2 · Creative brief</p>
+              <h2 className="display mt-1 text-[21px]">Make it yours</h2>
+              {!analysis || !["completed", "partial"].includes(analysis.status) ? (
+                <div className="mt-6 rounded-2xl border border-dashed border-ink/10 bg-white/35 px-5 py-10 text-center">
+                  <FileText size={24} className="mx-auto text-ink/20" />
+                  <p className="mt-3 text-[12px] font-bold">The brief appears here</p>
+                  <p className="mx-auto mt-1 max-w-xs text-[11px] leading-relaxed text-muted">
+                    After analysis you can edit every field. The brief is saved to the project and used by script and
+                    production prompts.
                   </p>
-                  <div className="mt-5 w-full max-w-xs">
-                    <Progress value={55} tone="slate" />
-                  </div>
-                </div>
-              ) : session.status === "failed" ? (
-                <div className="mt-8">
-                  <EmptyState
-                    icon={<X size={20} />}
-                    title="The ideas did not arrive"
-                    message={session.error || "Check your AI provider settings and try again."}
-                    action={
-                      <Button variant="secondary" onClick={() => navigate("/settings")}>
-                        Open connections
-                      </Button>
-                    }
-                  />
                 </div>
               ) : (
                 <>
-                  {demoIdeas ? (
-                    <div className="mt-4 rounded-xl bg-peach/40 px-3 py-2 text-[10.5px] leading-relaxed text-[#8a5f48]">
-                      Demo content is fictional sample material. Do not publish it as researched fact.
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <Badge tone={analysis.status === "partial" ? "peach" : "sage"} dot>
+                      {analysis.status === "partial" ? "Partial analysis" : "Analysis complete"}
+                    </Badge>
+                    <Badge tone="neutral">{analysis.provider || "local analysis"}</Badge>
+                    {analysis.model ? <Badge tone="neutral">{analysis.model}</Badge> : null}
+                  </div>
+                  {failedItems.length ? (
+                    <div className="mt-3 rounded-xl bg-peach/40 px-3 py-2 text-[10.5px] leading-relaxed text-[#8a5f48]">
+                      <p className="font-bold">Not everything could be read</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                        {failedItems.slice(0, 4).map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                      <p className="mt-1">Upload the private or unsupported file directly to include it.</p>
                     </div>
                   ) : null}
-                  {session.analysis ? (
-                    <p className="mt-4 rounded-xl bg-white/50 p-3 text-[11px] leading-relaxed text-muted">{session.analysis}</p>
-                  ) : null}
-                  <div className="mt-4 space-y-2.5">
-                    {ideas.map((idea) => {
-                      const active = selectedIdeas.includes(idea.id);
-                      return (
-                        <button
-                          key={idea.id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedIdeas((current) =>
-                              current.includes(idea.id) ? current.filter((id) => id !== idea.id) : [...current, idea.id],
-                            )
-                          }
-                          className={cn(
-                            "w-full rounded-2xl border p-4 text-left transition",
-                            active
-                              ? "border-ink/15 bg-white shadow-soft"
-                              : "border-ink/[0.06] bg-white/40 hover:border-ink/10 hover:bg-white/70",
-                          )}
-                        >
-                          <div className="flex items-start gap-3">
-                            <span
-                              className={cn(
-                                "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition",
-                                active ? "border-moss bg-moss text-white" : "border-ink/15 bg-white/70 text-transparent",
-                              )}
-                            >
-                              <Check size={11} strokeWidth={3} />
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="text-[13px] font-bold leading-snug">{idea.title}</p>
-                                <Badge tone={idea.episode_count > 1 ? "lavender" : "neutral"}>
-                                  {idea.episode_count > 1 ? `${idea.episode_count} parts` : "Single"}
-                                </Badge>
-                              </div>
-                              <p className="mt-1.5 text-[11px] leading-relaxed text-muted">{idea.short_description}</p>
-                              {idea.hook ? (
-                                <p className="mt-2 border-l-2 border-clay/40 pl-2 text-[10.5px] italic leading-relaxed text-ink/60">
-                                  {truncate(idea.hook, 160)}
-                                </p>
-                              ) : null}
-                              <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[9.5px] font-semibold text-muted/70">
-                                <span className="flex items-center gap-1">
-                                  <Clock3 size={10} /> {formatDuration(idea.estimated_duration)}
-                                </span>
-                                <span className="flex items-center gap-1">
-                                  <Clapperboard size={10} /> {idea.visual_potential ? truncate(idea.visual_potential, 40) : "Visual story"}
-                                </span>
-                                {idea.project_id ? (
-                                  <span className="flex items-center gap-1 text-moss">
-                                    <Check size={10} /> Script ready
-                                  </span>
-                                ) : null}
-                              </div>
-                              {idea.source_status ? (
-                                <p className="mt-1.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted/50">
-                                  {idea.source_status}
-                                </p>
-                              ) : null}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {Object.entries(completeness).slice(0, 4).map(([key, value]) => (
+                      <div key={key} className="rounded-lg bg-white/55 px-2.5 py-1.5">
+                        <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted/60">{key.replace(/_/g, " ")}</p>
+                        <p className="truncate text-[10px] font-semibold">{String(value)}</p>
+                      </div>
+                    ))}
                   </div>
+                  {metadata.duration ? (
+                    <p className="mt-2 text-[10px] text-muted">
+                      Media: {String(metadata.width || "?")}×{String(metadata.height || "?")} ·{" "}
+                      {Math.round(Number(metadata.duration) || 0)}s · {String(metadata.codec || "unknown codec")}
+                    </p>
+                  ) : null}
+                  {analysis.transcript ? (
+                    <details className="mt-3 rounded-xl bg-white/50 px-3 py-2">
+                      <summary className="cursor-pointer text-[10.5px] font-bold text-ink/70">Transcript excerpt</summary>
+                      <p className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap text-[10.5px] leading-relaxed text-muted">
+                        {analysis.transcript.slice(0, 1600)}
+                      </p>
+                    </details>
+                  ) : null}
 
-                  <div className="sticky bottom-0 mt-4 rounded-2xl border border-white/80 bg-[#fdfbf7]/95 p-3 backdrop-blur">
-                    {scriptsRunning ? (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-[11px] font-bold">
-                          <span className="flex items-center gap-2">
-                            <Loader2 size={13} className="animate-spin text-moss" />
-                            {scriptJob?.message || "Writing scripts…"}
-                          </span>
-                          <span className="text-muted">{Math.round(scriptJob?.progress || 0)}%</span>
-                        </div>
-                        <Progress value={scriptJob?.progress || 0} />
-                        <p className="text-[10px] text-muted">
-                          Keep this window open. You can follow the job in the sidebar.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-[10.5px] text-muted">
-                          {selectedIdeas.length} selected · scripts are written scene by scene
-                        </p>
-                        <Button
-                          size="sm"
-                          icon={<Feather size={13} />}
-                          disabled={selectedIdeas.length === 0}
-                          onClick={() => void generateScripts()}
-                        >
-                          Write scripts
-                        </Button>
-                      </div>
-                    )}
+                  <div className="mt-4 grid gap-3">
+                    {briefFields.map((field) => (
+                      <Field key={field.key} label={field.label}>
+                        {field.multiline ? (
+                          <Textarea
+                            value={
+                              Array.isArray(brief[field.key])
+                                ? (brief[field.key] as string[]).join("\n")
+                                : String(brief[field.key] ?? "")
+                            }
+                            onChange={(event) => updateBrief(field.key, event.target.value)}
+                            placeholder={field.placeholder}
+                            className="min-h-[64px]"
+                          />
+                        ) : (
+                          <Input
+                            value={String(brief[field.key] ?? "")}
+                            onChange={(event) => updateBrief(field.key, event.target.value)}
+                            placeholder={field.placeholder}
+                          />
+                        )}
+                      </Field>
+                    ))}
                   </div>
                 </>
               )}
             </Card>
-
-            {session?.suggested_structure ? (
-              <Card className="p-5">
-                <p className="eyebrow">Suggested structure</p>
-                <p className="mt-2 text-[11.5px] leading-relaxed text-muted">{session.suggested_structure}</p>
-              </Card>
-            ) : null}
           </div>
+
+          {analysis && ["completed", "partial"].includes(analysis.status) ? (
+            <Card className="p-5">
+              <p className="eyebrow">Step 3 · Format & production</p>
+              <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="display text-[21px]">Choose what this becomes</h2>
+                  <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+                    The AI can recommend a format, but you decide. Long-form keeps one complete script and continuous
+                    narration; shorts are planned from real sentence, scene and audio boundaries.
+                  </p>
+                </div>
+                <Badge tone="lavender">AI suggests: long video + shorts</Badge>
+              </div>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {FORMATS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setFormat(item.id)}
+                    className={cn(
+                      "rounded-xl border p-3.5 text-left transition",
+                      format === item.id ? "border-ink/15 bg-white shadow-sm" : "border-ink/[0.06] bg-white/40 hover:bg-white/70",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[12px] font-bold">{item.label}</p>
+                      {format === item.id ? <CheckCircle2 size={15} className="text-moss" /> : null}
+                    </div>
+                    <p className="mt-1 text-[10.5px] leading-relaxed text-muted">{item.note}</p>
+                  </button>
+                ))}
+              </div>
+              {format === "long_form_plus_shorts" || format === "independent_shorts" ? (
+                <div className="mt-3 flex items-center gap-3">
+                  <span className="text-[11px] font-semibold text-muted">Shorts to plan</span>
+                  <Select value={String(shortsCount)} onChange={(event) => setShortsCount(Number(event.target.value))} className="w-24">
+                    {[2, 3, 4, 5, 6, 8].map((count) => (
+                      <option key={count} value={count}>{count}</option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button loading={busy} icon={<Sparkles size={14} />} onClick={() => void createPlan()}>
+                  Save brief & plan production
+                </Button>
+                <Button variant="secondary" loading={busy} icon={<FileText size={14} />} onClick={() => void generateScript()}>
+                  Save brief & write script
+                </Button>
+                <Button variant="ghost" onClick={() => navigate(`/production?project=${analysis.project_id}`)}>
+                  Open project <ArrowRight size={13} />
+                </Button>
+              </div>
+              {planJob && ["queued", "running"].includes(planJob.status) ? (
+                <div className="mt-3 rounded-xl bg-sage/25 px-3 py-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[10.5px] font-bold text-[#50694f]">{planJob.message || "Planning…"}</p>
+                    <span className="text-[10px] font-bold text-[#50694f]">{Math.round(planJob.progress)}%</span>
+                  </div>
+                  <Progress value={planJob.progress} className="mt-1.5" />
+                </div>
+              ) : null}
+              {scriptJob && ["queued", "running"].includes(scriptJob.status) ? (
+                <div className="mt-2 rounded-xl bg-lavender/35 px-3 py-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[10.5px] font-bold text-[#71618c]">{scriptJob.message || "Writing…"}</p>
+                    <span className="text-[10px] font-bold text-[#71618c]">{Math.round(scriptJob.progress)}%</span>
+                  </div>
+                  <Progress value={scriptJob.progress} className="mt-1.5" tone="slate" />
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {analysis && ["completed", "partial"].includes(analysis.status) ? (
+            <Card className="p-5">
+              <p className="eyebrow">Music for this production</p>
+              <h2 className="display mt-1 text-[21px]">Choose music per destination</h2>
+              <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+                A track chosen for the local render is not reused for YouTube or Instagram. Online results come only
+                from official APIs, and native platform catalogues stay inside their own apps.
+              </p>
+              <div className="mt-4">
+                <MusicPicker channelId={channelId} projectId={analysis.project_id} destination="local" />
+              </div>
+            </Card>
+          ) : null}
         </div>
       )}
-    </div>
-  );
-}
-
-function HistoryPanel({
-  sessions,
-  loading,
-  onOpen,
-}: {
-  sessions: IdeationSession[];
-  loading: boolean;
-  onOpen: (session: IdeationSession) => void;
-}) {
-  if (loading) {
-    return (
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className="skeleton h-40 rounded-3xl" />
-        ))}
-      </div>
-    );
-  }
-  if (!sessions.length) {
-    return (
-      <Card className="p-2">
-        <EmptyState icon={<Sparkles size={22} />} title="No planning sessions yet" message="Your idea sessions will be saved here with their full history." />
-      </Card>
-    );
-  }
-  return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {sessions.map((session) => (
-        <button
-          key={session.id}
-          type="button"
-          onClick={() => onOpen(session)}
-          className="surface p-5 text-left transition hover:-translate-y-0.5 hover:shadow-lift"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <Badge tone={session.is_demo ? "peach" : session.status === "ready" ? "sage" : "neutral"}>
-              {session.is_demo ? "Demo" : session.status}
-            </Badge>
-            <span className="text-[9.5px] font-semibold text-muted/60">{formatDate(session.created_at)}</span>
-          </div>
-          <p className="mt-3 line-clamp-2 text-[13px] font-bold leading-snug">
-            {String((session.request as Record<string, unknown>)?.prompt || "Untitled planning session")}
-          </p>
-          <p className="mt-1 text-[10.5px] text-muted">
-            {session.channel_name} · {session.ideas.length} ideas
-          </p>
-          <div className="mt-3 flex items-center gap-2 text-[10px] font-semibold text-ink/50">
-            <ArrowRight size={12} /> Review ideas
-          </div>
-        </button>
-      ))}
     </div>
   );
 }

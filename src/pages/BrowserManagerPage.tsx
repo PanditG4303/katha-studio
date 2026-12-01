@@ -324,7 +324,7 @@ export function BrowserManagerPage() {
     <div className="animate-float-in">
       <PageHeader
         eyebrow="Your accounts, your browser"
-        title="Browser Accounts"
+        title="Browser Profiles"
         description="Isolated Chromium profiles for YouTube and Instagram. You sign in manually on the official website; Katha never stores social passwords, cookies or tokens."
         actions={
           <>

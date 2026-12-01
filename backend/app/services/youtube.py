@@ -17,7 +17,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal, utcnow
-from ..models import AppSetting, Publication, SocialAccount, UploadJob, Video
+from ..models import AppSetting, Project, Publication, SocialAccount, UploadJob, Video
 from ..utils import parse_datetime
 from . import credentials
 
@@ -245,7 +245,7 @@ def _google_error(response: httpx.Response, action: str) -> str:
     if reason in {"uploadLimitExceeded", "youtubeSignupRequired"}:
         return "YouTube does not allow uploads for this account or has reached its upload limit."
     if response.status_code == 401:
-        return "The YouTube authorization expired. Refresh the connection in Connections & Settings."
+        return "The YouTube authorization expired. Refresh the connection in Settings > Social Accounts."
     if response.status_code == 403:
         return f"YouTube denied this action. {detail}".strip()
     return f"Could not {action} ({response.status_code}). {detail}".strip()
@@ -427,14 +427,30 @@ def run_youtube_upload_job(*, job_id: int, payload: dict, progress, check_cancel
                 db.add(publication)
             publication.channel_id = video.channel_id
             publication.account_id = account.id
+            publication.connection_id = metadata.get("connection_id") or publication.connection_id
             publication.status = (
                 "scheduled" if confirmed_scheduled else "published" if privacy == "public" else "uploaded"
             )
             publication.scheduled_at = publish_at if confirmed_scheduled else None
             publication.published_at = utcnow() if not confirmed_scheduled and privacy == "public" else None
             publication.remote_url = url
+            publication.remote_id = remote_id
+            publication.confirmed_at = utcnow()
             publication.caption = description[:1000]
             db.commit()
+            if video.project_id:
+                from .production import ensure_project_stages, set_stage
+
+                project = db.get(Project, video.project_id)
+                if project:
+                    ensure_project_stages(db, project)
+                    if confirmed_scheduled:
+                        set_stage(db, video.project_id, "PUBLISHING", "completed", progress=100, message="YouTube confirmed the scheduled upload.")
+                        set_stage(db, video.project_id, "SCHEDULED", "completed", progress=100, message=f"Scheduled for {publish_at.isoformat() if publish_at else ''}.")
+                    elif privacy == "public":
+                        set_stage(db, video.project_id, "PUBLISHING", "completed", progress=100, message="YouTube confirmed the public upload.")
+                        set_stage(db, video.project_id, "PUBLISHED", "completed", progress=100, message="Published on YouTube.")
+                    db.commit()
             progress(100, "YouTube upload complete")
             return {
                 "video_id": video.id,

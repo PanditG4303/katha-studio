@@ -3,26 +3,51 @@ import { useSearchParams } from "react-router-dom";
 import {
   Archive,
   ArrowRight,
+  BookOpen,
   Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
   Folder,
   FolderOpen,
+  Globe,
   Image,
   Languages,
+  Layers,
+  Link2,
+  ListChecks,
+  Loader2,
   Mic2,
   Pencil,
   Plus,
   Radio,
   RefreshCw,
+  Rocket,
+  Send,
+  ShieldCheck,
   Sparkles,
+  Upload,
   Wand2,
   ExternalLink,
 } from "lucide-react";
-import { api, bridge } from "@/lib/api";
+import { api, bridge, uploadFiles } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import { useAppStore } from "@/store/AppStore";
-import type { Channel } from "@/lib/types";
+import type {
+  Channel,
+  ChannelConnection,
+  ChannelPlaybook,
+  ChannelReference,
+  ChannelStyle,
+  ContentTemplate,
+  DestinationOptions,
+  OnboardingState,
+  ProductionDefaults,
+} from "@/lib/types";
 import { cn, errorMessage, formatDate, statusLabel } from "@/lib/utils";
 import { PageHeader } from "@/components/AppShell";
+import { ChannelPlaybookPanel, ChannelWizard } from "@/components/ChannelOnboarding";
 import {
   Badge,
   Button,
@@ -79,9 +104,8 @@ export function ChannelsPage() {
   const { channels, loadingChannels, refreshChannels, setSelectedChannelId } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState<ChannelForm>(emptyForm);
-  const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<Channel | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"overview" | "workspace" | "styles" | "connections" | "voice" | "references" | "playbook">("overview");
 
   const selectedId = searchParams.get("channel");
 
@@ -94,40 +118,13 @@ export function ChannelsPage() {
   const openChannel = (channel: Channel) => {
     setSelected(channel);
     setSelectedChannelId(channel.id);
+    setDrawerTab("overview");
     setSearchParams({ channel: String(channel.id) });
   };
 
   const closeChannel = () => {
     setSelected(null);
     setSearchParams({});
-  };
-
-  const createChannel = async () => {
-    if (!form.name.trim()) {
-      toast.error("Name your channel", "A channel needs a name before it can hold stories.");
-      return;
-    }
-    setSaving(true);
-    try {
-      const payload = {
-        ...form,
-        logo_path: form.logo_path || null,
-        output_folder: form.output_folder || null,
-        watch_folder: form.watch_folder || null,
-      };
-      const created = await api<Channel>("/channels", { method: "POST", json: payload });
-      await refreshChannels();
-      setSelectedChannelId(created.id);
-      setCreateOpen(false);
-      setForm(emptyForm);
-      toast.success("Channel created", "A permanent animation workspace was prepared on disk.");
-      setSelected(created);
-      setSearchParams({ channel: String(created.id) });
-    } catch (error) {
-      toast.error("Could not create the channel", errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
   };
 
   return (
@@ -183,17 +180,33 @@ export function ChannelsPage() {
         </div>
       )}
 
-      <CreateChannelModal
+      <ChannelWizard
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        form={form}
-        setForm={setForm}
-        saving={saving}
-        onSubmit={createChannel}
+        onChannelCreated={async (created) => {
+          await refreshChannels();
+          setSelectedChannelId(created.id);
+        }}
+        onFinished={async (created) => {
+          await refreshChannels();
+          setSelectedChannelId(created.id);
+          setSelected(created);
+          setDrawerTab("playbook");
+          setSearchParams({ channel: String(created.id) });
+        }}
+        onManageConnections={async (created) => {
+          await refreshChannels();
+          setSelectedChannelId(created.id);
+          setSelected(created);
+          setDrawerTab("connections");
+          setSearchParams({ channel: String(created.id) });
+          setCreateOpen(false);
+        }}
       />
 
       <ChannelDrawer
         channel={selected}
+        initialTab={drawerTab}
         onClose={closeChannel}
         onChanged={async () => {
           await refreshChannels();
@@ -477,23 +490,33 @@ function FolderField({
 
 function ChannelDrawer({
   channel,
+  initialTab = "overview",
   onClose,
   onChanged,
 }: {
   channel: Channel | null;
+  initialTab?: "overview" | "workspace" | "styles" | "connections" | "voice" | "references" | "playbook";
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
   const toast = useToast();
-  const [tab, setTab] = useState<"overview" | "workspace" | "voice" | "references">("overview");
+  const { dataVersion } = useAppStore();
+  const [tab, setTab] = useState<"overview" | "workspace" | "styles" | "connections" | "voice" | "references" | "playbook">(initialTab);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [edit, setEdit] = useState<Partial<ChannelForm>>({});
 
   useEffect(() => {
-    setTab("overview");
+    setTab(initialTab);
     setEdit({});
-  }, [channel?.id]);
+  }, [channel?.id, initialTab]);
+
+  const detail = useFetch<Channel>(
+    () => api(`/channels/${channel?.id}`),
+    [channel?.id, dataVersion],
+    { immediate: Boolean(channel?.id) },
+  );
+  const data = detail.data || channel;
 
   const assets = useFetch<{ folders: string[]; files: Array<{ name: string; relative_path: string; size: number; kind: string }> }>(
     () => api(`/channels/${channel?.id}/assets`),
@@ -580,6 +603,9 @@ function ChannelDrawer({
           tabs={[
             { id: "overview", label: "Overview" },
             { id: "workspace", label: "Workspace" },
+            { id: "styles", label: "Styles", count: data?.styles?.length },
+            { id: "playbook", label: "Playbook" },
+            { id: "connections", label: "Connections", count: data?.connections?.length },
             { id: "voice", label: "Voices", count: channel.voice_profiles?.length },
             { id: "references", label: "References", count: channel.reference_styles?.length },
           ]}
@@ -759,6 +785,36 @@ function ChannelDrawer({
         </div>
       ) : null}
 
+      {tab === "styles" ? (
+        <StylesPanel
+          channel={data}
+          onChanged={async () => {
+            await detail.reload(true);
+            await onChanged();
+          }}
+        />
+      ) : null}
+
+      {tab === "playbook" ? (
+        <ChannelPlaybookPanel
+          channel={data || channel}
+          onChanged={async () => {
+            await detail.reload(true);
+            await onChanged();
+          }}
+        />
+      ) : null}
+
+      {tab === "connections" ? (
+        <ConnectionsPanel
+          channel={data}
+          onChanged={async () => {
+            await detail.reload(true);
+            await onChanged();
+          }}
+        />
+      ) : null}
+
       {tab === "voice" ? (
         <div className="space-y-3">
           {channel.voice_profiles?.length ? (
@@ -781,11 +837,11 @@ function ChannelDrawer({
               compact
               icon={<Mic2 size={18} />}
               title="No voice profiles"
-              message="Create narrator and character voices in the Voice & Music Lab."
+              message="Create narrator and character voices in Voice & Music."
             />
           )}
           <p className="text-[10.5px] leading-relaxed text-muted">
-            Manage voices in <span className="font-bold text-ink/70">Voice & Music Lab</span>. The channel narrator is
+            Manage voices in <span className="font-bold text-ink/70">Voice & Music</span>. The channel narrator is
             stored as “{channel.narrator_voice || "not set"}”.
           </p>
         </div>
@@ -815,6 +871,542 @@ function ChannelDrawer({
         </div>
       ) : null}
     </Drawer>
+  );
+}
+
+function StylesPanel({ channel, onChanged }: { channel: Channel | null; onChanged: () => Promise<void> }) {
+  const toast = useToast();
+  const [modal, setModal] = useState<"create" | "edit" | null>(null);
+  const [editing, setEditing] = useState<ChannelStyle | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    description: "",
+    visual_guide: "",
+    character_bible: "",
+    animation_conventions: "",
+    audio_guide: "",
+    agent_instructions: "",
+    aspect_ratio: "16:9",
+    resolution: "1920x1080",
+    fps: 24,
+    make_default: false,
+  });
+
+  if (!channel) return null;
+  const styles = channel.styles || [];
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({
+      name: "",
+      description: "",
+      visual_guide: "",
+      character_bible: "",
+      animation_conventions: "",
+      audio_guide: "",
+      agent_instructions: "",
+      aspect_ratio: "16:9",
+      resolution: "1920x1080",
+      fps: 24,
+      make_default: styles.length === 0,
+    });
+    setModal("create");
+  };
+
+  const openEdit = (style: ChannelStyle) => {
+    setEditing(style);
+    setForm({
+      name: style.name,
+      description: style.description,
+      visual_guide: style.visual_guide,
+      character_bible: style.character_bible,
+      animation_conventions: style.animation_conventions,
+      audio_guide: style.audio_guide,
+      agent_instructions: style.agent_instructions,
+      aspect_ratio: style.aspect_ratio,
+      resolution: style.resolution,
+      fps: style.fps,
+      make_default: style.is_default,
+    });
+    setModal("edit");
+  };
+
+  const save = async () => {
+    if (!form.name.trim()) {
+      toast.error("Name the style", "Every style needs a name so projects can select it.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (editing) {
+        await api(`/channels/${channel.id}/styles/${editing.id}`, { method: "PATCH", json: form });
+        toast.success("Style updated", "The permanent workspace and output folders are kept.");
+      } else {
+        await api(`/channels/${channel.id}/styles`, { method: "POST", json: form });
+        toast.success("Style created", "A separate workspace, character bible and output folders were prepared.");
+      }
+      setModal(null);
+      await onChanged();
+    } catch (error) {
+      toast.error("Could not save the style", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const makeDefault = async (style: ChannelStyle) => {
+    setBusy(true);
+    try {
+      await api(`/channels/${channel.id}/styles/${style.id}/default`, { method: "POST" });
+      toast.success("Default style updated", "New stories in this channel will start with this style.");
+      await onChanged();
+    } catch (error) {
+      toast.error("Could not change the default", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openPath = async (path: string | null | undefined) => {
+    if (!path) return;
+    const result = await bridge.openPath(path);
+    if (!result.ok) toast.error("Could not open the folder", result.error);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[12px] font-bold">Content styles</p>
+          <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">
+            Each style is an independent visual world with its own characters, backgrounds, voice guide and output folders.
+          </p>
+        </div>
+        <Button size="sm" icon={<Plus size={13} />} onClick={openCreate}>
+          New style
+        </Button>
+      </div>
+
+      {styles.length === 0 ? (
+        <EmptyState
+          compact
+          icon={<Layers size={18} />}
+          title="No style yet"
+          message="Katha maps the existing animation project into a default style automatically. Create another style to keep a separate world."
+        />
+      ) : (
+        styles.map((style) => (
+          <div key={style.id} className="rounded-2xl border border-ink/[0.06] bg-white/50 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[12.5px] font-bold">{style.name}</p>
+                  {style.is_default ? <Badge tone="sage">Default</Badge> : null}
+                  <Badge tone="neutral">{style.aspect_ratio}</Badge>
+                  <Badge tone="neutral">{style.resolution}</Badge>
+                  <Badge tone="neutral">{style.fps} fps</Badge>
+                </div>
+                <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-muted">
+                  {style.description || style.visual_guide || "No description yet."}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Button size="sm" variant="secondary" icon={<FolderOpen size={12} />} onClick={() => void openPath(style.workspace_path)}>
+                  Files
+                </Button>
+                <Button size="sm" variant="secondary" icon={<FolderOpen size={12} />} onClick={() => void openPath(style.output_path)}>
+                  Outputs
+                </Button>
+                <Button size="sm" variant="ghost" icon={<Pencil size={12} />} onClick={() => openEdit(style)}>
+                  Edit
+                </Button>
+                {!style.is_default ? (
+                  <Button size="sm" variant="ghost" loading={busy} onClick={() => void makeDefault(style)}>
+                    Make default
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <p className="truncate rounded-lg bg-white/60 px-2.5 py-1.5 font-mono text-[9px] text-ink/55">{style.workspace_path}</p>
+              <p className="truncate rounded-lg bg-white/60 px-2.5 py-1.5 font-mono text-[9px] text-ink/55">{style.output_path}</p>
+            </div>
+            {style.character_bible ? (
+              <p className="mt-2 line-clamp-2 rounded-lg bg-lavender/20 px-2.5 py-1.5 text-[10px] leading-relaxed text-muted">
+                <strong className="text-ink/70">Character bible:</strong> {style.character_bible}
+              </p>
+            ) : null}
+          </div>
+        ))
+      )}
+
+      <Modal
+        open={modal !== null}
+        onClose={() => setModal(null)}
+        title={editing ? `Edit ${editing.name}` : "New content style"}
+        description="This creates a permanent workspace with guides, manifests and output folders. Existing files are never moved."
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModal(null)}>
+              Cancel
+            </Button>
+            <Button loading={busy} onClick={() => void save()}>
+              {editing ? "Save style" : "Create style"}
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-3">
+          <Field label="Style name">
+            <Input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Night tales" />
+          </Field>
+          <Field label="Description">
+            <Textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="min-h-[60px]" />
+          </Field>
+          <Field label="Visual guide" hint="Palette, lighting, texture, composition and what makes this world recognisable.">
+            <Textarea value={form.visual_guide} onChange={(event) => setForm({ ...form, visual_guide: event.target.value })} className="min-h-[90px]" />
+          </Field>
+          <Field label="Character bible" hint="Permanent characters, silhouettes, outfits, expressions and continuity rules.">
+            <Textarea value={form.character_bible} onChange={(event) => setForm({ ...form, character_bible: event.target.value })} className="min-h-[90px]" />
+          </Field>
+          <Field label="Animation conventions">
+            <Textarea
+              value={form.animation_conventions}
+              onChange={(event) => setForm({ ...form, animation_conventions: event.target.value })}
+              className="min-h-[70px]"
+            />
+          </Field>
+          <Field label="Audio & music guide">
+            <Textarea value={form.audio_guide} onChange={(event) => setForm({ ...form, audio_guide: event.target.value })} className="min-h-[70px]" />
+          </Field>
+          <Field label="Agent instructions" hint="Shared by Claude, Antigravity and manual production for this style only.">
+            <Textarea
+              value={form.agent_instructions}
+              onChange={(event) => setForm({ ...form, agent_instructions: event.target.value })}
+              className="min-h-[70px]"
+            />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Aspect ratio">
+              <Select value={form.aspect_ratio} onChange={(event) => setForm({ ...form, aspect_ratio: event.target.value })}>
+                {["16:9", "9:16", "1:1", "4:5"].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Resolution">
+              <Select value={form.resolution} onChange={(event) => setForm({ ...form, resolution: event.target.value })}>
+                {["1920x1080", "1080x1920", "1080x1080", "1080x1350", "3840x2160"].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="FPS">
+              <Input
+                type="number"
+                min={1}
+                max={120}
+                value={form.fps}
+                onChange={(event) => setForm({ ...form, fps: Number(event.target.value) || 24 })}
+              />
+            </Field>
+          </div>
+          {!editing ? (
+            <div className="flex items-center justify-between rounded-xl bg-white/60 px-3 py-2.5">
+              <div>
+                <p className="text-[11px] font-bold">Make this the default style</p>
+                <p className="text-[10px] text-muted">New stories in this channel start here.</p>
+              </div>
+              <Toggle checked={form.make_default} onChange={(value) => setForm({ ...form, make_default: value })} label="Default style" />
+            </div>
+          ) : null}
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+function ConnectionsPanel({ channel, onChanged }: { channel: Channel | null; onChanged: () => Promise<void> }) {
+  const toast = useToast();
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [platform, setPlatform] = useState<"youtube" | "instagram">("youtube");
+  const [accountId, setAccountId] = useState<number | null>(null);
+  const [browserId, setBrowserId] = useState<number | null>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [visibility, setVisibility] = useState<"private" | "unlisted" | "public">("private");
+  const [hashtags, setHashtags] = useState("");
+  const [caption, setCaption] = useState("");
+  const [confirmCross, setConfirmCross] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+
+  const destinations = useFetch<DestinationOptions>(
+    () => api(`/channels/${channel?.id}/destinations`),
+    [channel?.id, refreshKey],
+    { immediate: Boolean(channel?.id) },
+  );
+
+  if (!channel) return null;
+  const connections = channel.connections || [];
+  const youtubeOptions = destinations.data?.youtube_accounts || [];
+  const instagramOptions = destinations.data?.instagram_profiles || [];
+
+  const refresh = async () => {
+    setRefreshKey((value) => value + 1);
+    await destinations.reload(true);
+    await onChanged();
+  };
+
+  const create = async () => {
+    if (platform === "youtube" && !accountId) {
+      toast.error("Choose a YouTube account", "Connect a Google account first in Settings → Social Accounts.");
+      return;
+    }
+    if (platform === "instagram" && !browserId) {
+      toast.error("Choose an Instagram profile", "Create and verify an isolated browser profile in Settings → Browser Profiles.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api(`/channels/${channel.id}/connections`, {
+        method: "POST",
+        json: {
+          platform,
+          account_id: platform === "youtube" ? accountId : null,
+          browser_account_id: platform === "instagram" ? browserId : null,
+          display_name: displayName,
+          visibility,
+          hashtags: hashtags.split(/\s+/).map((tag) => tag.trim()).filter(Boolean),
+          caption_template: caption,
+          confirm: confirmCross,
+          enabled: true,
+        },
+      });
+      toast.success("Destination assigned", "Test it now to verify the real identity behind this account.");
+      setAdding(false);
+      setAccountId(null);
+      setBrowserId(null);
+      setDisplayName("");
+      setConfirmCross(false);
+      await refresh();
+    } catch (error) {
+      toast.error("Could not assign the destination", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const test = async (connection: ChannelConnection) => {
+    setBusy(true);
+    try {
+      const result = await api<{ ok: boolean; account_name?: string; note?: string }>(
+        `/channels/${channel.id}/connections/${connection.id}/test`,
+        { method: "POST" },
+      );
+      toast.success("Destination verified", result.account_name || result.note || "The account responded.");
+      await refresh();
+    } catch (error) {
+      toast.error("Verification failed", errorMessage(error));
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = async (connection: ChannelConnection) => {
+    setBusy(true);
+    try {
+      await api(`/channels/${channel.id}/connections/${connection.id}`, {
+        method: "PATCH",
+        json: { enabled: !connection.enabled },
+      });
+      await refresh();
+    } catch (error) {
+      toast.error("Could not update the destination", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const makeDefault = async (connection: ChannelConnection) => {
+    setBusy(true);
+    try {
+      await api(`/channels/${channel.id}/connections/${connection.id}`, {
+        method: "PATCH",
+        json: { is_default: true },
+      });
+      toast.success("Default destination updated");
+      await refresh();
+    } catch (error) {
+      toast.error("Could not change the default", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (connection: ChannelConnection) => {
+    if (!window.confirm(`Remove ${connection.display_name || connection.platform} from this channel? The account itself is not deleted.`)) return;
+    setBusy(true);
+    try {
+      await api(`/channels/${channel.id}/connections/${connection.id}?confirm=true`, { method: "DELETE" });
+      toast.success("Destination removed", "The social account and its history are kept.");
+      await refresh();
+    } catch (error) {
+      toast.error("Could not remove the destination", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const options = platform === "youtube" ? youtubeOptions : instagramOptions;
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-powder/30 px-4 py-3 text-[10.5px] leading-relaxed text-[#5b7088]">
+        <ShieldCheck size={13} className="mr-1 inline" />
+        {destinations.data?.security_note ||
+          "Katha stores only destination metadata. Passwords, OAuth tokens and cookies stay in Windows Credential Manager or the isolated browser profile."}
+      </div>
+
+      {connections.length === 0 ? (
+        <EmptyState
+          compact
+          icon={<Send size={18} />}
+          title="No destinations"
+          message="Assign a verified YouTube account or an isolated Instagram profile. Nothing publishes without an explicit mapping."
+        />
+      ) : (
+        connections.map((connection) => (
+          <div key={connection.id} className="rounded-2xl border border-ink/[0.06] bg-white/50 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[12.5px] font-bold">{connection.display_name || connection.platform}</p>
+                  {connection.is_default ? <Badge tone="sage">Default</Badge> : null}
+                  <Badge tone={connection.enabled ? "blue" : "neutral"}>{connection.enabled ? "Enabled" : "Disabled"}</Badge>
+                  <Badge tone={connection.identity_verified ? "sage" : "peach"} dot>
+                    {connection.identity_verified ? "Identity verified" : "Needs verification"}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-[10.5px] text-muted">
+                  {connection.platform === "youtube" ? "YouTube" : "Instagram"} ·{" "}
+                  {connection.account_name || connection.browser_label || "Unknown account"}
+                  {connection.account_handle ? ` · ${connection.account_handle}` : ""} · {connection.visibility}
+                </p>
+                {connection.last_error ? (
+                  <p className="mt-1 rounded-lg bg-rose/20 px-2.5 py-1.5 text-[10px] leading-relaxed text-[#8f555b]">{connection.last_error}</p>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Button size="sm" variant="secondary" loading={busy} icon={<RefreshCw size={12} />} onClick={() => void test(connection)}>
+                  Test
+                </Button>
+                <Button size="sm" variant="ghost" loading={busy} onClick={() => void toggle(connection)}>
+                  {connection.enabled ? "Disable" : "Enable"}
+                </Button>
+                {!connection.is_default ? (
+                  <Button size="sm" variant="ghost" loading={busy} onClick={() => void makeDefault(connection)}>
+                    Make default
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="ghost" loading={busy} onClick={() => void remove(connection)}>
+                  Remove
+                </Button>
+              </div>
+            </div>
+            <p className="mt-2 text-[9.5px] text-muted/60">
+              {connection.platform === "youtube"
+                ? "Uploads use official Google OAuth. Scheduled uploads are private until YouTube confirms the publish time."
+                : "Instagram publishing is guided. Katha prepares the caption and media, then stops for real confirmation."}
+            </p>
+          </div>
+        ))
+      )}
+
+      {adding ? (
+        <div className="rounded-2xl border border-ink/[0.06] bg-white/60 p-4">
+          <p className="text-[12px] font-bold">Assign a destination</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Platform">
+              <Select
+                value={platform}
+                onChange={(event) => {
+                  const value = event.target.value as "youtube" | "instagram";
+                  setPlatform(value);
+                  setAccountId(null);
+                  setBrowserId(null);
+                }}
+              >
+                <option value="youtube">YouTube</option>
+                <option value="instagram">Instagram</option>
+              </Select>
+            </Field>
+            <Field label={platform === "youtube" ? "YouTube account" : "Isolated Instagram profile"}>
+              <Select
+                value={platform === "youtube" ? accountId ?? "" : browserId ?? ""}
+                onChange={(event) => {
+                  const value = Number(event.target.value) || null;
+                  if (platform === "youtube") setAccountId(value);
+                  else setBrowserId(value);
+                }}
+              >
+                <option value="">Choose…</option>
+                {options.map((option) => (
+                  <option key={option.id} value={option.id} disabled={option.assigned}>
+                    {option.name || `#${option.id}`}
+                    {option.assigned ? " (already assigned)" : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Display name">
+              <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="Main YouTube channel" />
+            </Field>
+            <Field label="Default visibility">
+              <Select value={visibility} onChange={(event) => setVisibility(event.target.value as "private" | "unlisted" | "public")}>
+                <option value="private">Private</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="public">Public</option>
+              </Select>
+            </Field>
+            <Field label="Default hashtags" hint="Space separated">
+              <Input value={hashtags} onChange={(event) => setHashtags(event.target.value)} placeholder="#story #hindistory" />
+            </Field>
+            <Field label="Caption template" hint="Optional. {title} is replaced with the video title.">
+              <Input value={caption} onChange={(event) => setCaption(event.target.value)} placeholder="{title} — a new story" />
+            </Field>
+          </div>
+          {options.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-peach/35 px-3 py-2 text-[10.5px] leading-relaxed text-[#8a5f48]">
+              No eligible {platform === "youtube" ? "YouTube accounts" : "Instagram profiles"} found.{" "}
+              <a href={platform === "youtube" ? "#/settings?tab=social" : "#/settings?tab=browser"} className="font-bold underline">
+                Open Settings
+              </a>{" "}
+              to connect one first.
+            </p>
+          ) : null}
+          <label className="mt-3 flex items-start gap-2 text-[10px] leading-relaxed text-muted">
+            <input type="checkbox" checked={confirmCross} onChange={(event) => setConfirmCross(event.target.checked)} className="mt-0.5" />
+            I confirm this account is not already mapped to another Katha channel, or I explicitly want to map it here too. Nothing
+            cross-posts silently.
+          </label>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" loading={busy} onClick={() => void create()}>
+              Save destination
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="sm" variant="secondary" icon={<Plus size={13} />} onClick={() => setAdding(true)}>
+          Add destination
+        </Button>
+      )}
+    </div>
   );
 }
 

@@ -24,7 +24,18 @@ class ChannelCreate(BaseModel):
     typography: dict = Field(default_factory=dict)
     music_preferences: str = ""
     accent_color: str = "#c88f78"
+    niche: str = ""
+    target_audience: str = ""
+    brand_voice: str = ""
+    timezone: str = "local"
     logo_path: Optional[str] = None
+    main_topic: str = ""
+    region: str = ""
+    content_purpose: str = ""
+    content_formats: list[str] = Field(default_factory=list)
+    image_preferences: dict = Field(default_factory=dict)
+    publishing_defaults: dict = Field(default_factory=dict)
+    onboarding_status: str = "basic"
     output_folder: Optional[str] = None
     watch_folder: Optional[str] = None
     is_demo: bool = False
@@ -43,7 +54,18 @@ class ChannelUpdate(BaseModel):
     typography: Optional[dict] = None
     music_preferences: Optional[str] = None
     accent_color: Optional[str] = None
+    niche: Optional[str] = None
+    target_audience: Optional[str] = None
+    brand_voice: Optional[str] = None
+    timezone: Optional[str] = None
     logo_path: Optional[str] = None
+    main_topic: Optional[str] = None
+    region: Optional[str] = None
+    content_purpose: Optional[str] = None
+    content_formats: Optional[list[str]] = None
+    image_preferences: Optional[dict] = None
+    publishing_defaults: Optional[dict] = None
+    onboarding_status: Optional[str] = None
     animation_project_path: Optional[str] = None
     output_folder: Optional[str] = None
     watch_folder: Optional[str] = None
@@ -103,6 +125,9 @@ class ProjectUpdate(BaseModel):
     format: Optional[str] = None
     aspect_ratio: Optional[str] = None
     tone: Optional[str] = None
+    style_id: Optional[int] = None
+    brief: Optional[dict] = None
+    plan_format: Optional[str] = None
     research_summary: Optional[str] = None
     sources: Optional[list] = None
     opening_hook: Optional[str] = None
@@ -230,6 +255,8 @@ class VideoUpdate(BaseModel):
     channel_id: Optional[int] = None
     project_id: Optional[int] = None
     episode_id: Optional[int] = None
+    style_id: Optional[int] = None
+    video_type: Optional[str] = None
     category: Optional[str] = None
     episode_number: Optional[int] = None
     description: Optional[str] = None
@@ -421,7 +448,7 @@ class McpCreateRequest(BaseModel):
     write_to_project: bool = True
 
 
-# --------------------------------------------------------------------------- browser accounts
+# --------------------------------------------------------------------------- browser profiles
 class BrowserAccountCreate(BaseModel):
     platform: Literal["youtube", "instagram"] = "youtube"
     label: str
@@ -483,3 +510,276 @@ class BulkDeleteRequest(BaseModel):
         if not value:
             raise ValueError("Explicit confirmation is required.")
         return value
+
+
+# --------------------------------------------------------------------------- styles / connections
+class StyleCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = ""
+    visual_guide: str = ""
+    character_bible: str = ""
+    animation_conventions: str = ""
+    audio_guide: str = ""
+    agent_instructions: str = ""
+    references: list[dict] = Field(default_factory=list)
+    render_settings: dict = Field(default_factory=dict)
+    aspect_ratio: str = "16:9"
+    resolution: str = "1920x1080"
+    fps: int = Field(default=24, ge=1, le=120)
+    make_default: bool = False
+
+
+class StyleUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    visual_guide: Optional[str] = None
+    character_bible: Optional[str] = None
+    animation_conventions: Optional[str] = None
+    audio_guide: Optional[str] = None
+    agent_instructions: Optional[str] = None
+    references: Optional[list[dict]] = None
+    render_settings: Optional[dict] = None
+    aspect_ratio: Optional[str] = None
+    resolution: Optional[str] = None
+    fps: Optional[int] = Field(default=None, ge=1, le=120)
+    status: Optional[str] = None
+    make_default: bool = False
+
+
+class ConnectionCreate(BaseModel):
+    platform: Literal["youtube", "instagram"] = "youtube"
+    account_id: Optional[int] = None
+    browser_account_id: Optional[int] = None
+    display_name: str = ""
+    visibility: Literal["private", "unlisted", "public"] = "private"
+    category: str = "24"
+    playlist_id: str = ""
+    caption_template: str = ""
+    hashtags: list[str] = Field(default_factory=list)
+    schedule_preferences: dict = Field(default_factory=dict)
+    is_default: bool = False
+    enabled: bool = True
+    confirm: bool = False
+
+
+class ConnectionUpdate(BaseModel):
+    display_name: Optional[str] = None
+    visibility: Optional[Literal["private", "unlisted", "public"]] = None
+    category: Optional[str] = None
+    playlist_id: Optional[str] = None
+    caption_template: Optional[str] = None
+    hashtags: Optional[list[str]] = None
+    schedule_preferences: Optional[dict] = None
+    is_default: Optional[bool] = None
+    enabled: Optional[bool] = None
+    confirm: bool = False
+
+
+# --------------------------------------------------------------------------- reference-first production
+class ReferenceAnalysisRequest(BaseModel):
+    channel_id: int
+    style_id: Optional[int] = None
+    project_id: Optional[int] = None
+    asset_ids: list[int] = Field(default_factory=list)
+    paths: list[str] = Field(default_factory=list)
+    urls: list[str] = Field(default_factory=list)
+    notes: str = ""
+    objective: str = ""
+    name: str = "Reference analysis"
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    demo: bool = False
+
+
+class CreativeBriefUpdate(BaseModel):
+    title: Optional[str] = None
+    logline: Optional[str] = None
+    audience: Optional[str] = None
+    tone: Optional[str] = None
+    visual_direction: Optional[str] = None
+    audio_direction: Optional[str] = None
+    must_keep: list[str] = Field(default_factory=list)
+    must_avoid: list[str] = Field(default_factory=list)
+    formats: list[str] = Field(default_factory=list)
+    notes: Optional[str] = None
+
+
+class ProductionPlanRequest(BaseModel):
+    project_id: int
+    format: Literal[
+        "standalone",
+        "long_form",
+        "long_story_parts",
+        "independent_shorts",
+        "long_form_plus_shorts",
+    ] = "long_form_plus_shorts"
+    shorts_count: int = Field(default=4, ge=1, le=20)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    demo: bool = False
+
+
+class ShortPlanRequest(BaseModel):
+    project_id: int
+    count: int = Field(default=4, ge=1, le=20)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+
+class AnimationRunRequest(BaseModel):
+    project_id: int
+    episode_id: Optional[int] = None
+    engine: Literal["auto", "ffmpeg_storyboard", "remotion"] = "auto"
+    style_id: Optional[int] = None
+    overwrite: bool = False
+    confirm: bool = False
+
+
+class ReviewRequest(BaseModel):
+    decision: Literal["approve", "reject", "changes", "defer", "manual"]
+    reviewer: str = "Local user"
+    notes: str = ""
+    destinations: list[int] = Field(default_factory=list)
+    scheduled_at: Optional[datetime] = None
+    confirm: bool = False
+    confirm_music_rights: bool = False
+
+
+class ScheduleRequest(BaseModel):
+    connection_id: int
+    scheduled_at: Optional[datetime] = None
+    publish_now: bool = False
+    confirm: bool = False
+
+
+class ApprovalSettingsUpdate(BaseModel):
+    require_review: bool = True
+    minimum_lead_minutes: int = Field(default=15, ge=1, le=10080)
+    default_privacy: Literal["private", "unlisted", "public"] = "private"
+    auto_schedule_after_approval: bool = False
+
+
+# --------------------------------------------------------------------------- online music
+class MusicSelectionCreate(BaseModel):
+    destination: Literal["local", "youtube", "instagram"] = "local"
+    provider: str = ""
+    provider_track_id: str = ""
+    track_db_id: Optional[int] = None
+    audio_asset_id: Optional[int] = None
+    local_asset_id: Optional[int] = None
+    title: str = ""
+    artist: str = ""
+    channel_id: Optional[int] = None
+    style_id: Optional[int] = None
+    project_id: Optional[int] = None
+    video_id: Optional[int] = None
+    start_time: float = Field(default=0, ge=0)
+    end_time: float = Field(default=0, ge=0)
+    volume: float = Field(default=0.22, ge=0, le=1)
+    fade_in: float = Field(default=0.8, ge=0, le=30)
+    fade_out: float = Field(default=1.2, ge=0, le=30)
+    ducking: bool = True
+    method: Optional[Literal["embed", "native", "preview"]] = None
+    rights_note: str = ""
+    native_audio_id: str = ""
+    materialize: bool = False
+    replace: bool = False
+    created_from: str = "music_picker"
+
+
+class MusicSelectionUpdate(BaseModel):
+    destination: Optional[Literal["local", "youtube", "instagram"]] = None
+    start_time: Optional[float] = Field(default=None, ge=0)
+    end_time: Optional[float] = Field(default=None, ge=0)
+    volume: Optional[float] = Field(default=None, ge=0, le=1)
+    fade_in: Optional[float] = Field(default=None, ge=0, le=30)
+    fade_out: Optional[float] = Field(default=None, ge=0, le=30)
+    ducking: Optional[bool] = None
+    rights_note: Optional[str] = None
+    native_audio_id: Optional[str] = None
+    status: Optional[str] = None
+    method: Optional[Literal["embed", "native", "preview"]] = None
+    metadata: Optional[dict] = None
+
+
+class MusicFavoriteRequest(BaseModel):
+    provider: str = Field(min_length=1, max_length=40)
+    provider_track_id: str = Field(min_length=1, max_length=300)
+    track_db_id: Optional[int] = None
+    title: str = ""
+    artist: str = ""
+    artwork_url: str = ""
+    preview_url: str = ""
+    duration: float = 0
+    license: str = ""
+    license_url: str = ""
+    metadata: dict = Field(default_factory=dict)
+    remove: bool = False
+
+
+class MusicProviderUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    credential_value: Optional[str] = None
+    clear_credential: bool = False
+    config: Optional[dict] = None
+
+
+class MusicPreviewRequest(BaseModel):
+    video_id: Optional[int] = None
+    seconds: float = Field(default=45, ge=5, le=120)
+
+
+class MusicMaterializeRequest(BaseModel):
+    channel_id: Optional[int] = None
+    project_id: Optional[int] = None
+
+
+# --------------------------------------------------------------------------- channel onboarding
+class ChannelOnboardExtract(BaseModel):
+    text: str = Field(min_length=1, max_length=12000)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    use_ai: bool = True
+
+
+class ChannelReferenceCreate(BaseModel):
+    asset_ids: list[int] = Field(default_factory=list)
+    paths: list[str] = Field(default_factory=list)
+    urls: list[str] = Field(default_factory=list)
+    notes: str = ""
+    name: str = ""
+
+
+class ChannelReferenceAnalyze(BaseModel):
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    notes: str = ""
+    objective: str = ""
+    name: str = "Channel reference analysis"
+
+
+class PlaybookGenerate(BaseModel):
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    use_ai: bool = True
+
+
+class PlaybookUpdate(BaseModel):
+    data: dict = Field(default_factory=dict)
+    files: dict[str, str] = Field(default_factory=dict)
+    scope: Literal["new_only", "selected", "all_future"] = "new_only"
+    project_ids: list[int] = Field(default_factory=list)
+    confirm: bool = False
+
+
+class TemplateGenerate(BaseModel):
+    formats: list[str] = Field(default_factory=list)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    regenerate: bool = True
+
+
+class TemplateUpdate(BaseModel):
+    name: Optional[str] = None
+    data: Optional[dict] = None
+    active: Optional[bool] = None

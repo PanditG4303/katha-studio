@@ -33,6 +33,8 @@ def import_video(
     source: str = "manual",
     require_stable: bool = False,
     output_state: str = "",
+    style_id: int | None = None,
+    video_type: str = "long_form",
 ) -> dict:
     file_path = Path(path)
     if not file_path.exists() or not file_path.is_file():
@@ -105,6 +107,8 @@ def import_video(
     video.channel_id = channel.id if channel else video.channel_id
     video.project_id = project.id if project else video.project_id
     video.episode_id = episode.id if episode else video.episode_id
+    video.style_id = style_id or (project.style_id if project else video.style_id)
+    video.video_type = video_type or video.video_type
     video.title = title_value if not existing_placeholder else video.title
     video.category = (project.category if project else channel.category if channel else "")
     video.episode_number = episode.episode_number if episode else 1
@@ -123,11 +127,12 @@ def import_video(
     video.thumbnail_source_path = str(thumbnail_path) if thumbnail_path else None
     video.thumbnail_path = str(thumbnail_path) if thumbnail_path else video.thumbnail_path
     state = output_state.strip().upper()
-    if state in {"READY", "REVIEWED", "PUBLISHED", "FAILED"}:
+    if state in {"READY", "REVIEWED", "SCHEDULED", "PUBLISHED", "FAILED"}:
         video.output_state = state
         video.production_status = {
             "READY": "AWAITING_REVIEW",
             "REVIEWED": "REVIEWED",
+            "SCHEDULED": "SCHEDULED",
             "PUBLISHED": "PUBLISHED",
             "FAILED": "FAILED",
         }[state]
@@ -135,6 +140,8 @@ def import_video(
         video.production_status = "AWAITING_REVIEW"
     video.platform = video.platform or "youtube"
     video.source = source
+    if not video.approval_status or video.approval_status == "draft":
+        video.approval_status = "pending"
     video.file_size = file_path.stat().st_size
     video.file_mtime = file_path.stat().st_mtime
     video.archived = False
@@ -296,7 +303,7 @@ class WatcherService:
                 logger.exception("Folder watcher scan failed")
 
     def scan_once(self) -> list[dict]:
-        from ..models import AppSetting
+        from ..models import AppSetting, ChannelStyle
 
         results = []
         with SessionLocal() as db:
@@ -304,50 +311,76 @@ class WatcherService:
             if enabled_setting is not None and not enabled_setting.value:
                 return results
             channels = db.query(Channel).filter(Channel.archived.is_(False)).all()
-            for channel in channels:
-                folders = {channel.watch_folder, channel.output_folder}
-                for folder in folders:
+            jobs: list[tuple[Path, int, int | None]] = []
+            seen_dirs: set[str] = set()
+            # Scan style folders first. They sit inside the channel output folder,
+            # so the channel-level scan would otherwise import the same file
+            # without its style and output state. The path-keyed imported set
+            # then prevents the parent scan from touching it again.
+            styles = (
+                db.query(ChannelStyle)
+                .join(Channel, ChannelStyle.channel_id == Channel.id)
+                .filter(Channel.archived.is_(False), ChannelStyle.archived.is_(False))
+                .all()
+            )
+            for style in styles:
+                for folder in {style.output_path, style.watch_path}:
                     if not folder:
                         continue
-                    directory = Path(folder)
-                    if not directory.exists():
+                    key = normalize_path(folder).lower()
+                    if key in seen_dirs:
                         continue
-                    for file_path in _iter_output_files(directory):
-                        if not file_path.is_file():
+                    seen_dirs.add(key)
+                    jobs.append((Path(folder), style.channel_id, style.id))
+            for channel in channels:
+                for folder in {channel.watch_folder, channel.output_folder}:
+                    if not folder:
+                        continue
+                    key = normalize_path(folder).lower()
+                    if key in seen_dirs:
+                        continue
+                    seen_dirs.add(key)
+                    jobs.append((Path(folder), channel.id, None))
+            for directory, channel_id, style_id in jobs:
+                if not directory.exists():
+                    continue
+                for file_path in _iter_output_files(directory):
+                    if not file_path.is_file():
+                        continue
+                    key = normalize_path(str(file_path)).lower()
+                    if key in self._imported:
+                        continue
+                    try:
+                        stat = file_path.stat()
+                    except OSError:
+                        continue
+                    previous = self._seen.get(key)
+                    if previous and previous[0] == stat.st_size and previous[1] == stat.st_mtime:
+                        if time.time() - previous[2] < 8:
                             continue
-                        key = normalize_path(str(file_path)).lower()
-                        if key in self._imported:
-                            continue
-                        try:
-                            stat = file_path.stat()
-                        except OSError:
-                            continue
-                        previous = self._seen.get(key)
-                        if previous and previous[0] == stat.st_size and previous[1] == stat.st_mtime:
-                            if time.time() - previous[2] < 8:
-                                continue
-                        else:
-                            self._seen[key] = (stat.st_size, stat.st_mtime, time.time())
-                            continue
-                        try:
-                            result = import_video(
-                                db,
-                                str(file_path),
-                                channel_id=channel.id,
-                                source="watch_folder",
-                                require_stable=True,
-                                output_state=_output_state_for(directory, file_path),
-                            )
-                            self._imported.add(key)
-                            results.append(result)
-                            logger.info("Imported watched video %s", file_path.name)
-                        except ImportError as exc:
-                            logger.warning("Watched video not imported yet: %s", exc)
-                            # Allow retry on a later scan unless the file is known-good but duplicate.
-                            self._seen.pop(key, None)
-                        except Exception:
-                            logger.exception("Unexpected import failure for %s", file_path)
-                            self._seen.pop(key, None)
+                    else:
+                        self._seen[key] = (stat.st_size, stat.st_mtime, time.time())
+                        continue
+                    try:
+                        result = import_video(
+                            db,
+                            str(file_path),
+                            channel_id=channel_id,
+                            source="watch_folder",
+                            require_stable=True,
+                            output_state=_output_state_for(directory, file_path),
+                            style_id=style_id,
+                        )
+                        self._imported.add(key)
+                        results.append(result)
+                        logger.info("Imported watched video %s", file_path.name)
+                    except ImportError as exc:
+                        logger.warning("Watched video not imported yet: %s", exc)
+                        # Allow retry on a later scan unless the file is known-good but duplicate.
+                        self._seen.pop(key, None)
+                    except Exception:
+                        logger.exception("Unexpected import failure for %s", file_path)
+                        self._seen.pop(key, None)
         return results
 
 

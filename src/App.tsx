@@ -16,6 +16,7 @@ import { AnimationStudioPage } from "@/pages/AnimationStudioPage";
 import { AnimationAgentsPage } from "@/pages/AnimationAgentsPage";
 import { BrowserManagerPage } from "@/pages/BrowserManagerPage";
 import { VideoLibraryPage } from "@/pages/VideoLibraryPage";
+import { ProductionPage } from "@/pages/ProductionPage";
 import { PublishingPage } from "@/pages/PublishingPage";
 import { CalendarPage } from "@/pages/CalendarPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -31,6 +32,7 @@ export function App() {
                 <Route index element={<OverviewPage />} />
                 <Route path="/channels" element={<ChannelsPage />} />
                 <Route path="/create" element={<CreateContentPage />} />
+                <Route path="/production" element={<ProductionPage />} />
                 <Route path="/scripts" element={<ScriptStudioPage />} />
                 <Route path="/voice" element={<VoiceMusicPage />} />
                 <Route path="/animation" element={<AnimationStudioPage />} />
